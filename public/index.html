@@ -203,6 +203,8 @@ select,input {
   align-items:center;
 }
 
+.invite-code-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+.invite-code-row strong {font-size:20px;letter-spacing:2px;padding:8px 12px;background:#151b1f;border-radius:6px}
 .clock {
   background:#111619;
   padding:8px 13px;
@@ -405,7 +407,7 @@ footer {
   <button class="nav" onclick="showPage('profile');loadProfile();">👤 Profile</button>
   <button class="nav" onclick="showPage('leaderboard');loadLeaderboard();">🏆 Leaderboard</button>
   <button id="adminNav" class="nav hidden" onclick="showPage('admin');loadAdmin();">🛡️ Owner Tools</button>
-  <div class="version-label"><strong>CHESS ARENA · v3.3.1</strong><span>Mittens Coach</span></div>
+  <div class="version-label"><strong>CHESS ARENA · v3.4.0</strong><span>Quality of Life Update</span></div>
 </aside>
 
 <main class="content">
@@ -473,7 +475,7 @@ footer {
   <div class="panel">
     <h2>Quick Match</h2>
     <label for="publicMatchTime">Match time (the first player in the queue sets it)</label>
-    <select id="publicMatchTime"><option value="60">1 minute</option><option value="180">3 minutes</option><option value="300" selected>5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option></select>
+    <select id="publicMatchTime" onchange="savePreferences()"><option value="60">1 minute</option><option value="180">3 minutes</option><option value="300" selected>5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option></select>
     <button class="primary full" onclick="quickMatch()">Find Opponent</button>
     <button class="secondary full" onclick="cancelMatch()">Cancel Search</button>
 
@@ -482,6 +484,7 @@ footer {
     <h2>Private Game</h2>
     <button class="primary full" onclick="createPrivate()">Create Invitation</button>
 
+    <div id="inviteCodeDisplay" class="hidden"><p class="muted">Your invitation code:</p><div class="invite-code-row"><strong id="createdInviteCode"></strong><button class="secondary" onclick="copyInviteCode()">Copy code</button></div></div>
     <p class="muted">Enter a friend's invitation code:</p>
     <input id="inviteCode" placeholder="Invitation code">
     <button class="secondary full" onclick="joinPrivate()">Join Game</button>
@@ -654,7 +657,7 @@ footer {
   <div class="panel">
     <h2>Quick Play</h2>
     <label for="botLevel">Bot difficulty</label>
-    <select id="botLevel" onchange="syncCustomBot()">
+    <select id="botLevel" onchange="syncCustomBot();savePreferences()">
       <option value="beginner" data-elo="600">Beginner · 600</option>
       <option value="club" selected data-elo="1000">Club · 1000</option>
       <option value="advanced" data-elo="1400">Advanced · 1400</option>
@@ -730,6 +733,8 @@ function loadPreferences() {
   try { saved = JSON.parse(localStorage.getItem("chessArenaPreferences") || "{}"); } catch {}
   const allowed = {
     boardTheme: ["forest","classic","ocean","purple","rose","midnight"],
+    botLevel: ["beginner","club","advanced","expert","custom"],
+    publicMatchTime: ["60","180","300","600","900","1800"],
     pieceStyle: ["classic","modern","bold"],
     interfaceTheme: ["dark","light"],
     highlights: ["on","off"],
@@ -742,7 +747,7 @@ function loadPreferences() {
 }
 function savePreferences() {
   const values = {};
-  ["boardTheme","pieceStyle","interfaceTheme","highlights","coachStyle"].forEach(id => {
+  ["boardTheme","pieceStyle","interfaceTheme","highlights","coachStyle","botLevel","publicMatchTime"].forEach(id => {
     const el = document.getElementById(id);
     if (el) values[id] = el.value;
   });
@@ -1097,6 +1102,7 @@ function finishBotGameIfNeeded() {
 function closeGameResult() { document.getElementById("gameResultModal").classList.add("hidden"); }
 
 function resignGame() {
+  if (!confirm("Are you sure you want to resign this game?")) return;
   if (!confirm("Resign this game?")) return;
   if (mode === "online") {
     if (socket && room) socket.emit("resign", {room});
@@ -1184,6 +1190,7 @@ function restartGame() {
     return;
   }
 
+  if (!confirm("Restart this game? The current position will be lost.")) return;
   startGame(
     mode === "bot" ? "Play Against Computer" : "Chess Game",
     mode
@@ -1191,6 +1198,7 @@ function restartGame() {
 }
 
 function exitGame() {
+  if (!confirm("Exit this game?")) return;
   room = null;
   showPage("home");
 }
@@ -1234,6 +1242,17 @@ function createPrivate() {
   socket.emit("createPrivate");
 }
 
+async function copyInviteCode() {
+  const code = document.getElementById("createdInviteCode")?.textContent || "";
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    document.getElementById("onlineStatus").textContent = "Invitation code copied!";
+  } catch {
+    document.getElementById("onlineStatus").textContent = "Could not copy automatically. Select the code and copy it manually.";
+  }
+}
+
 function joinPrivate() {
   const code = document.getElementById("inviteCode").value.trim();
 
@@ -1258,7 +1277,7 @@ function attachSocketListeners() {
   socket.on("connect_error",err => { document.getElementById("connection").textContent = "Sign-in needed"; document.getElementById("onlineStatus").textContent = err.message || "Could not authenticate."; });
   socket.on("disconnect",() => { document.getElementById("connection").textContent = "○ Disconnected"; });
   socket.on("searching",() => { document.getElementById("onlineStatus").textContent = "Waiting for another player..."; });
-  socket.on("privateCreated",({code}) => { document.getElementById("onlineStatus").textContent = "Invitation code: " + code + ". Share it with your friend."; });
+  socket.on("privateCreated",({code}) => { document.getElementById("createdInviteCode").textContent = code; document.getElementById("inviteCodeDisplay").classList.remove("hidden"); document.getElementById("onlineStatus").textContent = "Private invitation created. Share the code with your friend."; });
   socket.on("gameStarted",data => {
     startGame("Online Chess","online"); room = data.room; myColor = data.color;
     document.getElementById("opponentName").textContent = data.opponent || "Online opponent";
