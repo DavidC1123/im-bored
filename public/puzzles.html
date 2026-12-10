@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Puzzles | Chess Arena</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#171b1f;--panel:#22282d;--text:#f2f4f5;--muted:#aab3ba;--accent:#70a84b;--light:#eeeed2;--dark:#769656}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif}
+header{height:65px;background:#20272b;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid #394147}
+.brand{font-size:22px;font-weight:800}.brand span{color:#8dc45f;font-size:30px;margin-right:8px}
+a{color:#b5e58c;text-decoration:none}a:hover{text-decoration:underline}
+main{max-width:1100px;margin:28px auto;padding:0 18px}
+h1{margin:0 0 7px}.muted{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:minmax(0,620px) minmax(230px,1fr);gap:18px;margin-top:20px}
+.panel{background:var(--panel);border:1px solid #39434a;border-radius:12px;padding:17px}
+.board{width:100%;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);overflow:hidden;border-radius:5px;user-select:none}
+.square{border:0;border-radius:0;padding:0;display:flex;align-items:center;justify-content:center;position:relative;font-family:"Segoe UI Symbol","DejaVu Sans",serif;font-size:clamp(25px,6vw,65px);line-height:1;cursor:pointer}
+.light{background:var(--light)}.dark{background:var(--dark)}.selected{background:#e6d34b!important}.target:after{content:"";position:absolute;width:24%;height:24%;background:#203b22;opacity:.65;border-radius:50%}.capture:after{width:82%;height:82%;background:transparent;border:5px solid #203b22}
+.white-piece{color:#fffdf2;text-shadow:1px 2px 2px #292929}.black-piece{color:#242424;text-shadow:1px 1px 1px white}
+button,select{font:inherit;border:0;border-radius:7px;padding:11px 14px;cursor:pointer;font-weight:bold}
+button:hover{filter:brightness(1.1)}button:disabled{opacity:.5;cursor:not-allowed}
+.primary{background:var(--accent);color:#10180c}.secondary{background:#38434a;color:white}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.controls button{flex:1}
+.status{font-weight:bold;color:#b5e58c;min-height:22px;margin:10px 0}
+.stat{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #39434a}.stat strong{font-size:19px}
+select{width:100%;background:#151b1f;color:white;border:1px solid #48535a;margin:8px 0}
+#message{min-height:36px;color:var(--muted);font-size:13px;line-height:1.45}
+footer{text-align:center;color:#87949a;padding:25px;font-size:12px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}main{margin:18px auto;padding:0 12px}.board{max-width:620px;margin:auto}header{padding:0 12px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span>♞</span>CHESS ARENA · PUZZLES</div><a href="/">← Back to Chess Arena</a></header>
+<main>
+  <h1>Daily tactics. Sharper chess.</h1>
+  <p class="muted">Solve real chess puzzles from the public Lichess puzzle collection.</p>
+  <div class="grid">
+    <section class="panel">
+      <div class="muted" id="puzzleMeta">Loading puzzle…</div>
+      <div class="status" id="status" aria-live="polite">Finding a puzzle for you…</div>
+      <div id="board" class="board" aria-label="Chess puzzle board"></div>
+      <div class="controls">
+        <button class="secondary" id="hintBtn" onclick="showHint()" disabled>Hint</button>
+        <button class="secondary" id="resetBtn" onclick="retryPuzzle()" disabled>Retry</button>
+        <button class="primary" id="nextBtn" onclick="loadPuzzle()" disabled>Next puzzle</button>
+      </div>
+      <p id="message">Find the best move. The opponent's response will play automatically.</p>
+    </section>
+    <aside class="panel">
+      <h2 style="margin-top:0">Puzzle rating</h2>
+      <div class="stat"><span>Rating</span><strong id="rating">1200</strong></div>
+      <div class="stat"><span>Solved</span><strong id="solved">0</strong></div>
+      <div class="stat"><span>Attempted</span><strong id="attempted">0</strong></div>
+      <div class="stat"><span>Accuracy</span><strong id="accuracy">—</strong></div>
+      <div class="stat"><span>Current streak</span><strong id="streak">0</strong></div>
+      <div class="stat"><span>Best streak</span><strong id="best">0</strong></div>
+      <p class="muted">Your puzzle rating and stats are saved in this browser. They are separate from your game ELO.</p>
+      <label for="theme" class="muted">Practice theme</label>
+      <select id="theme">
+        <option value="">Any theme</option>
+        <option value="mate">Checkmate</option>
+        <option value="fork">Forks</option>
+        <option value="pin">Pins</option>
+        <option value="discoveredAttack">Discovered attacks</option>
+        <option value="hangingPiece">Hanging pieces</option>
+        <option value="endgame">Endgames</option>
+      </select>
+      <button class="secondary" style="width:100%" onclick="loadPuzzle()">Get a puzzle</button>
+      <p class="muted" style="margin-top:15px">Puzzle data: Lichess, released into the public domain (CC0).</p>
+    </aside>
+  </div>
+</main>
+<footer>Chess Arena · Keep calculating.</footer>
+<script>
+const PIECES={wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
+const statsKey="chessArenaPuzzleStatsV1";
+let stats=loadStats(), chess=null, solution=[], solutionIndex=0, userColor="w", selected=null, legalTargets=[], puzzleStartFen="", activePuzzle=null, locked=false, hintUsed=false;
+function loadStats(){try{return Object.assign({rating:1200,solved:0,attempted:0,streak:0,best:0},JSON.parse(localStorage.getItem(statsKey)||"{}"));}catch{return {rating:1200,solved:0,attempted:0,streak:0,best:0};}}
+function saveStats(){localStorage.setItem(statsKey,JSON.stringify(stats));renderStats();}
+function renderStats(){document.getElementById("rating").textContent=stats.rating;document.getElementById("solved").textContent=stats.solved;document.getElementById("attempted").textContent=stats.attempted;document.getElementById("accuracy").textContent=stats.attempted?Math.round(stats.solved/stats.attempted*100)+"%":"—";document.getElementById("streak").textContent=stats.streak;document.getElementById("best").textContent=stats.best;}
+function setStatus(s){document.getElementById("status").textContent=s;}
+function renderBoard(){const el=document.getElementById("board");el.innerHTML="";const board=chess.board();for(let r=0;r<8;r++)for(let c=0;c<8;c++){const file=userColor==="w"?c:7-c,rank=userColor==="w"?7-r:r,sq=String.fromCharCode(97+file)+(rank+1),piece=board[rank][file];const b=document.createElement("button");b.className="square "+((r+c)%2?"dark":"light");b.type="button";if(selected===sq)b.classList.add("selected");if(legalTargets.includes(sq)){b.classList.add("target");if(chess.get(sq))b.classList.add("capture");}if(piece){b.textContent=PIECES[piece.color+piece.type];b.classList.add(piece.color==="w"?"white-piece":"black-piece");}b.setAttribute("aria-label",sq+(piece?" "+piece.color+" "+piece.type:""));b.onclick=()=>clickSquare(sq);el.appendChild(b);}}
+function clickSquare(sq){if(locked||!chess||chess.game_over())return;const piece=chess.get(sq);if(selected&&legalTargets.includes(sq)){makeAttempt(selected,sq);return;}if(piece&&piece.color===userColor){selected=sq;legalTargets=chess.moves({square:sq,verbose:true}).map(m=>m.to);renderBoard();}else{selected=null;legalTargets=[];renderBoard();}}
+function uci(m){return m.slice(0,4);}
+function makeAttempt(from,to){const move=chess.moves({square:from,verbose:true}).find(m=>m.to===to);if(!move)return;const promotion=move.flags.includes("p")?"q":undefined;const candidate=from+to+(promotion||"");const expected=solution[solutionIndex];selected=null;legalTargets=[];if(candidate!==uci(expected)){stats.attempted++;stats.streak=0;stats.rating=Math.max(400,stats.rating-8);saveStats();setStatus("Not quite — try another move.");document.getElementById("message").textContent="That move doesn't solve the puzzle. You can try again or use a hint.";renderBoard();return;}
+chess.move({from,to,promotion:promotion||"q"});solutionIndex++;renderBoard();if(solutionIndex>=solution.length){finishPuzzle();return;}setStatus("Correct!");document.getElementById("message").textContent="Your move is right. Watch the opponent's reply…";locked=true;setTimeout(playOpponent,650);}
+function playOpponent(){if(solutionIndex>=solution.length){finishPuzzle();return;}const m=solution[solutionIndex++];chess.move({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]||"q"});renderBoard();if(solutionIndex>=solution.length){finishPuzzle();return;}locked=false;setStatus("Your turn");document.getElementById("message").textContent="Find the next move in the combination.";}
+function finishPuzzle(){locked=true;stats.attempted++;stats.solved++;stats.streak++;stats.best=Math.max(stats.best,stats.streak);stats.rating+=12;saveStats();setStatus("Puzzle solved! +12 rating");document.getElementById("message").textContent="Nice calculation. Load the next puzzle when you're ready.";document.getElementById("nextBtn").disabled=false;document.getElementById("hintBtn").disabled=true;}
+function showHint(){if(!solution.length||locked)return;hintUsed=true;const m=solution[solutionIndex];document.getElementById("message").textContent="Hint: look at the piece on "+m.slice(0,2)+". Consider where it can move.";setStatus("Hint revealed");}
+function retryPuzzle(){if(!puzzleStartFen)return;chess=new Chess(puzzleStartFen);solutionIndex=0;selected=null;legalTargets=[];locked=false;hintUsed=false;setStatus("Try again");document.getElementById("message").textContent="Find the best move. The opponent's response will play automatically.";renderBoard();document.getElementById("nextBtn").disabled=true;document.getElementById("hintBtn").disabled=false;}
+async function loadPuzzle(){locked=true;selected=null;legalTargets=[];setStatus("Loading a new puzzle…");document.getElementById("message").textContent="Connecting to the puzzle library…";document.getElementById("nextBtn").disabled=true;document.getElementById("hintBtn").disabled=true;document.getElementById("resetBtn").disabled=true;try{const theme=document.getElementById("theme").value;const url="https://lichess.org/api/puzzle/next"+(theme?"?theme="+encodeURIComponent(theme):"");const res=await fetch(url,{headers:{Accept:"application/json"}});if(!res.ok)throw new Error("Puzzle service returned "+res.status+". Please try again in a moment.");const data=await res.json();if(!data.game?.pgn||!data.puzzle?.solution?.length)throw new Error("The puzzle service returned an incomplete puzzle.");const full=new Chess();if(!full.load_pgn(data.game.pgn))throw new Error("Couldn't read this puzzle's game.");const history=full.history({verbose:true});const start=new Chess();const count=Math.min(history.length,(data.puzzle.initialPly||0)+1);for(const mv of history.slice(0,count))start.move({from:mv.from,to:mv.to,promotion:mv.promotion});puzzleStartFen=start.fen();chess=new Chess(puzzleStartFen);solution=data.puzzle.solution;solutionIndex=0;userColor=chess.turn();activePuzzle=data.puzzle;locked=false;renderBoard();document.getElementById("puzzleMeta").textContent="Puzzle "+data.puzzle.id+" · "+data.puzzle.rating+" rating · "+(data.puzzle.themes||[]).slice(0,3).join(", ");setStatus("Your turn — find the best move");document.getElementById("message").textContent="Play the strongest move. The opponent will reply automatically.";document.getElementById("hintBtn").disabled=false;document.getElementById("resetBtn").disabled=false;}catch(e){setStatus("Couldn't load a puzzle");document.getElementById("message").textContent=e.message+" You can try again.";document.getElementById("nextBtn").disabled=false;locked=true;}}
+renderStats();loadPuzzle();
+</script>
+</body>
+</html>
