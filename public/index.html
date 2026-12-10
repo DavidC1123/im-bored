@@ -405,7 +405,7 @@ footer {
   <button class="nav" onclick="showPage('profile');loadProfile();">👤 Profile</button>
   <button class="nav" onclick="showPage('leaderboard');loadLeaderboard();">🏆 Leaderboard</button>
   <button id="adminNav" class="nav hidden" onclick="showPage('admin');loadAdmin();">🛡️ Owner Tools</button>
-  <div class="version-label"><strong>CHESS ARENA · v3.3.1</strong><span>Mischievous Cat Coach</span></div>
+  <div class="version-label"><strong>CHESS ARENA · v3.3.1</strong><span>Mittens Coach</span></div>
 </aside>
 
 <main class="content">
@@ -537,10 +537,10 @@ footer {
       <select id="coachStyle" onchange="savePreferences();updateCoachPanel('Coach preference saved. Start a bot game to see coaching tips.')">
         <option value="off">Off</option>
         <option value="classic">Standard Coach</option>
-        <option value="cat">Cat Coach (playful, Mittens-style)</option>
+        <option value="cat">Mittens (playful chess coach)</option>
       </select>
     </div>
-    <p class="muted">Cat Coach is an original Chess Arena character, not the Chess.com Mittens bot. Its comments are beginner-friendly tips, not engine analysis.</p>
+    <p class="muted">Mittens is an original Chess Arena character with playful cat-like commentary. Its comments are beginner-friendly tips, not engine analysis.</p>
   </div>
 
   <div class="panel">
@@ -981,7 +981,7 @@ function updateCoachPanel(message) {
   if (!panel || !note || !title) return;
   const style = document.getElementById("coachStyle")?.value || "off";
   panel.classList.toggle("hidden", style === "off");
-  title.textContent = style === "cat" ? "🐱 Cat Coach" : "♟️ Chess Coach";
+  title.textContent = style === "cat" ? "Mittens" : "♟️ Chess Coach";
   note.textContent = message || "Make your move and I'll share a small tip.";
 }
 function coachAfterMove(move) {
@@ -991,13 +991,13 @@ function coachAfterMove(move) {
   const choose = lines => lines[Math.floor(Math.random() * lines.length)];
   let message;
   if (move.san.includes("#")) message = cat
-    ? choose(["Checkmate. How delightfully inevitable. I shall allow you a moment to admire it. 😼","A royal collapse. The king has run out of squares—and excuses. 🐾","Well played. Even I must admit that was rather elegant. The board is mine now."])
+    ? choose(["Checkmate. How delightfully inevitable. I shall allow you a moment to admire it. 😼","A royal collapse. The king has run out of squares—and excuses. ","Well played. Even I must admit that was rather elegant. The board is mine now."])
     : "Checkmate. You ended the game.";
   else if (move.san.includes("+")) message = cat
     ? choose(["Check. Do try not to look so surprised when the king has to move. 😏","A little royal inconvenience. Your opponent must answer the check first. 🐈","Check! Pressure is a lovely thing. Now calculate their possible escapes."])
     : "You gave check. Look for how your opponent can respond.";
   else if (move.captured) message = cat
-    ? choose(["Oh? A piece has wandered into your collection. Check whether the capturer is safe. 🐾","A snack-sized material gain. Now, was that piece defended?","Crunch. Material won—but don't let excitement make you forget your own hanging pieces. 😼"])
+    ? choose(["Oh? A piece has wandered into your collection. Check whether the capturer is safe. ","A snack-sized material gain. Now, was that piece defended?","Crunch. Material won—but don't let excitement make you forget your own hanging pieces. 😼"])
     : "You won material. Before celebrating, check whether your moved piece is protected.";
   else if (move.flags && (move.flags.includes("k") || move.flags.includes("q"))) message = cat
     ? choose(["The king retreats to its little fortress. Sensible. I do appreciate sensible. 🐱","Castling. A rare moment of responsible king management. Don't get used to my praise.","A safer king and a rook closer to the action. Acceptable."])
@@ -1006,7 +1006,7 @@ function coachAfterMove(move) {
     ? choose(["At last, a minor piece leaves the house. Development is such a charming concept.","A knight or bishop joins the party. Perhaps the rest of your army will follow. 😼","Develop your pieces, control useful squares, and make your opponent do the worrying."])
     : "You developed a minor piece. Try to bring the rest into play too.";
   else if (move.piece === "p" && ["d4","e4","d5","e5"].includes(move.to)) message = cat
-    ? choose(["The center. The most fashionable place on the board, naturally. 🐾","Claiming central space. I approve—don't let it become overconfidence.","A central pawn move. Now make sure your pieces can use those squares."])
+    ? choose(["The center. The most fashionable place on the board, naturally. ","Claiming central space. I approve—don't let it become overconfidence.","A central pawn move. Now make sure your pieces can use those squares."])
     : "Good central influence. Central squares give your pieces more options.";
   else message = cat
     ? choose(["Intriguing. I shall reserve judgment until I see your next move. 😼","A move has been made. Now inspect checks, captures, and threats before celebrating.","Do you have a plan, or are we simply decorating the board? Look for your opponent's threats.","Calculate the reply. The opponent is allowed to have ideas too, you know. 🐈"])
