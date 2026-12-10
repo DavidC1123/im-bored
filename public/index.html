@@ -649,7 +649,18 @@ footer {
     <h2 id="gameResultTitle">Game over</h2>
     <p id="gameResultText" class="muted"></p>
     <p id="botRatingChange" class="status"></p>
+    <button id="openReviewButton" class="secondary full hidden" onclick="openGameReview()">Review Game</button>
     <button class="primary full" onclick="closeGameResult()">Continue</button>
+  </div>
+</div>
+
+<div id="gameReviewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+  <div class="modal-card" style="width:min(760px,100%);max-height:85vh;overflow:auto;text-align:left">
+    <h2 id="reviewTitle">Game Review</h2>
+    <p id="reviewStatus" class="muted">Ready to analyze your game.</p>
+    <div id="reviewCounters" class="settings-grid"></div>
+    <div id="reviewMoves" style="margin-top:16px"></div>
+    <button class="primary full" style="margin-top:16px" onclick="closeGameReview()">Close Review</button>
   </div>
 </div>
 
@@ -700,6 +711,7 @@ let gamesPlayed = 0;
 let botGameRecorded = false;
 let botGameId = null;
 let botOpponentElo = 1000;
+let lastGameReview = null;
 
 const glyph = {
   K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",
@@ -807,6 +819,8 @@ function startGame(title,gameMode) {
   lastMove = null;
   botThinking = false;
   botGameRecorded = false;
+  lastGameReview = null;
+  document.getElementById("openReviewButton")?.classList.add("hidden");
   botGameId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + "-" + Math.random().toString(36).slice(2));
   const botSelect = document.getElementById("botLevel");
   botOpponentElo = botSelect?.value === "custom" ? Math.max(100,Math.min(3000,Number(document.getElementById("customBotElo").value)||1000)) : Number(botSelect?.selectedOptions?.[0]?.dataset.elo || 1000);
@@ -1082,6 +1096,8 @@ function botMove() {
 function finishBotGameIfNeeded() {
   if (mode !== "bot" || !game.game_over() || botGameRecorded) return;
   botGameRecorded = true;
+  lastGameReview = {moves:game.history({verbose:true}), result:game.pgn()};
+  document.getElementById("openReviewButton")?.classList.remove("hidden");
   const title = game.in_checkmate() ? "Checkmate!" : game.in_stalemate() ? "Stalemate" : "Game drawn";
   let result = "draw";
   if (game.in_checkmate()) result = game.turn() === "w" ? "loss" : "win";
@@ -1101,6 +1117,79 @@ function finishBotGameIfNeeded() {
 }
 function closeGameResult() { document.getElementById("gameResultModal").classList.add("hidden"); }
 
+function closeGameReview() {
+  document.getElementById("gameReviewModal").classList.add("hidden");
+}
+function openGameReview() {
+  if (!lastGameReview?.moves?.length) {
+    document.getElementById("reviewStatus").textContent = "There are no moves to review yet.";
+    document.getElementById("reviewCounters").innerHTML = "";
+    document.getElementById("reviewMoves").innerHTML = "";
+    document.getElementById("gameReviewModal").classList.remove("hidden");
+    return;
+  }
+  document.getElementById("gameReviewModal").classList.remove("hidden");
+  analyzeGameReview();
+}
+async function analyzeGameReview() {
+  const status = document.getElementById("reviewStatus");
+  const countersEl = document.getElementById("reviewCounters");
+  const movesEl = document.getElementById("reviewMoves");
+  const labels = ["Best","Excellent","Good","Inaccuracy","Mistake","Blunder","Missed win","Unrated"];
+  const counts = Object.fromEntries(labels.map(x=>[x,0]));
+  status.textContent = "Analyzing positions with Lichess cloud evaluations… Some positions may not have a cached evaluation.";
+  countersEl.innerHTML = "";
+  movesEl.textContent = "Preparing move list…";
+  const chess = new ChessGame();
+  const moves = lastGameReview.moves;
+  const positions = [chess.fen()];
+  moves.forEach(m => { chess.move({from:m.from,to:m.to,promotion:m.promotion||"q"}); positions.push(chess.fen()); });
+  const cache = new Map();
+  async function evaluate(fen) {
+    if (cache.has(fen)) return cache.get(fen);
+    try {
+      const url = "https://lichess.org/api/cloud-eval?fen="+encodeURIComponent(fen)+"&multiPv=1&variant=standard";
+      const response = await fetch(url);
+      if (!response.ok) { cache.set(fen,null); return null; }
+      const data = await response.json();
+      const pv = data.pvs?.[0];
+      if (!pv || typeof pv.cp !== "number" && typeof pv.mate !== "number") { cache.set(fen,null); return null; }
+      const score = typeof pv.mate === "number" ? (pv.mate > 0 ? 10000-pv.mate : -10000-pv.mate) : pv.cp;
+      const result = {score,bestMove:pv.moves?.split(" ")[0]||null,depth:data.depth||0};
+      cache.set(fen,result);
+      return result;
+    } catch { cache.set(fen,null); return null; }
+  }
+  const rows=[];
+  for(let i=0;i<moves.length;i++) {
+    const before=await evaluate(positions[i]);
+    const after=await evaluate(positions[i+1]);
+    const m=moves[i];
+    let label="Unrated";
+    if(before&&after) {
+      const perspective=m.color==="w"?1:-1;
+      const loss=(before.score-after.score)*perspective;
+      const uci=m.from+m.to+(m.promotion||"");
+      const best=before.bestMove===uci;
+      if(best) label="Best";
+      else if(loss<=15) label="Excellent";
+      else if(loss<=45) label="Good";
+      else if(loss<=100) label="Inaccuracy";
+      else if(loss<=250) label="Mistake";
+      else label="Blunder";
+      if(before.score*perspective>=250 && after.score*perspective<100 && loss>100) label="Missed win";
+    }
+    counts[label]++;
+    rows.push({number:Math.floor(i/2)+1,turn:m.color==="w"?"White":"Black",san:m.san,label,from:m.from,to:m.to});
+    status.textContent="Analyzing move "+(i+1)+" of "+moves.length+"…";
+  }
+  countersEl.innerHTML=labels.map(label=>'<div class="panel" style="padding:10px;margin:0"><strong>'+label+'</strong><div style="font-size:24px;font-weight:bold">'+counts[label]+'</div></div>').join("");
+  movesEl.innerHTML='<h3>Move-by-move review</h3><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+rows.map(r=>'<div class="panel" style="padding:10px;margin:0"><strong>'+r.number+'. '+escapeHtml(r.san)+'</strong><div class="muted">'+r.turn+' · '+r.from+' → '+r.to+'</div><span>'+r.label+'</span></div>').join("")+'</div>';
+  const rated=rows.filter(r=>r.label!=="Unrated").length;
+  status.textContent="Review complete · "+rated+" of "+moves.length+" moves evaluated. Uncached positions are marked Unrated. Evaluations are approximate and use Lichess cloud data.";
+}
+
+
 function resignGame() {
   if (!confirm("Resign this game?")) return;
   if (mode === "online") {
@@ -1110,6 +1199,8 @@ function resignGame() {
   if (mode === "bot") {
     botThinking = false;
     botGameRecorded = true;
+    lastGameReview = {moves:game.history({verbose:true}), result:game.pgn()};
+    document.getElementById("openReviewButton")?.classList.remove("hidden");
     const result = "loss";
     document.getElementById("gameResultTitle").textContent = "You resigned";
     document.getElementById("gameResultText").textContent = "The bot wins this game.";
