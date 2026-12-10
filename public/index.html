@@ -1102,7 +1102,6 @@ function finishBotGameIfNeeded() {
 function closeGameResult() { document.getElementById("gameResultModal").classList.add("hidden"); }
 
 function resignGame() {
-  if (!confirm("Are you sure you want to resign this game?")) return;
   if (!confirm("Resign this game?")) return;
   if (mode === "online") {
     if (socket && room) socket.emit("resign", {room});
