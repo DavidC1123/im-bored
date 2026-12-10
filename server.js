@@ -100,7 +100,7 @@ app.get('/api/players/search', requireAuth, async (req,res) => {
   const q=String(req.query.q||'').trim();
   if(q.length<2 || q.length>24) return res.json({players:[]});
   try {
-    const snap=await db.collection('players').orderBy('username').startAt(q).endAt(q+'\\uf8ff').limit(12).get();
+    const snap=await db.collection('players').orderBy('username').startAt(q).endAt(q+'\uf8ff').limit(12).get();
     res.json({players:snap.docs.filter(d=>d.id!==req.user.uid&&!d.data().banned).map(d=>({uid:d.id,username:d.data().username||'Player',elo:d.data().elo||1000}))});
   } catch(e) { console.error(e); res.status(500).json({error:'Could not search players.'}); }
 });
