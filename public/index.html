@@ -401,6 +401,7 @@ footer {
   <a class="nav" href="/journal.html" style="display:block;text-decoration:none">📖 Chess Journal</a>
   <button class="nav" onclick="startBot()">🤖 Play a Bot</button>
   <button class="nav" onclick="showPage('online')">🌐 Online Play</button>
+  <button class="nav" onclick="showPage('friends');loadFriends();">👥 Friends</button>
 
   <div class="nav-label">PERSONALIZE</div>
   <button class="nav" onclick="showPage('settings')">🎨 Appearance</button>
@@ -491,6 +492,18 @@ footer {
 
     <p id="onlineStatus">Waiting for connection...</p>
   </div>
+</section>
+
+<section id="friends" class="hidden">
+  <div class="welcome"><h1>Friends</h1><p>Find players, send requests, and manage your chess friends.</p></div>
+  <div class="panel">
+    <h2>Find a player</h2>
+    <div class="invite-code-row"><input id="friendSearchInput" maxlength="24" placeholder="Search username (at least 2 characters)"><button class="primary" onclick="searchPlayers()">Search</button></div>
+    <div id="friendSearchResults" class="muted" aria-live="polite"></div>
+  </div>
+  <div class="panel"><h2>Friend requests</h2><div id="friendIncoming" class="muted">Loading…</div><h3>Sent requests</h3><div id="friendOutgoing" class="muted">Loading…</div></div>
+  <div class="panel"><h2>Your friends</h2><div id="friendList" class="muted">Loading…</div></div>
+  <p id="friendsMessage" class="muted" role="status"></p>
 </section>
 
 <section id="settings" class="hidden">
@@ -628,6 +641,15 @@ footer {
         </div>
 
         <p id="message"></p>
+        <div id="gameChatPanel" class="panel hidden">
+          <h3>Game Chat</h3>
+          <div id="chatMessages" role="log" aria-live="polite" style="height:180px;overflow-y:auto;padding:8px;background:var(--bg);border-radius:8px"></div>
+          <form onsubmit="sendGameChat(event)" class="invite-code-row" style="margin-top:8px">
+            <input id="chatInput" maxlength="240" autocomplete="off" placeholder="Message your opponent…" aria-label="Chat message">
+            <button class="primary" type="submit">Send</button>
+          </form>
+          <small class="muted">Keep chat respectful. Never share personal contact details.</small>
+        </div>
         <div class="coach-panel" id="coachPanel">
           <strong id="coachTitle">♟️ Chess Coach</strong>
           <p id="coachNote" class="muted">Coach tips will appear here when enabled in Settings.</p>
@@ -712,6 +734,7 @@ let botGameRecorded = false;
 let botGameId = null;
 let botOpponentElo = 1000;
 let lastGameReview = null;
+let chatLastSentAt = 0;
 
 const glyph = {
   K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",
@@ -840,6 +863,8 @@ function startGame(title,gameMode) {
   document.getElementById("myClock").textContent = "10:00";
 
   showPage("game");
+  document.getElementById("gameChatPanel")?.classList.toggle("hidden",gameMode!=="online");
+  document.getElementById("chatMessages").innerHTML="";
   renderBoard();
 }
 
@@ -1291,6 +1316,52 @@ function exitGame() {
   if (!confirm("Exit this game?")) return;
   room = null;
   showPage("home");
+}
+
+
+async function loadFriends() {
+  const ids=["friendList","friendIncoming","friendOutgoing"];
+  ids.forEach(id=>document.getElementById(id).textContent="Loading…");
+  if(!currentUser){ids.forEach(id=>document.getElementById(id).textContent="Sign in to use Friends.");return;}
+  try {
+    const data=await apiRequest("/api/friends");
+    const row=(p,action,label)=>'<div class="invite-code-row" style="padding:7px 0"><span><strong>'+escapeHtml(p.username)+'</strong> <small class="muted">ELO '+p.elo+'</small></span><button class="secondary" data-friend-action="'+action+'" data-uid="'+escapeHtml(p.uid)+'">'+label+'</button></div>';
+    document.getElementById("friendList").innerHTML=data.friends.length?data.friends.map(p=>row(p,"remove","Remove")).join(""):"No friends yet. Search for a player above!";
+    document.getElementById("friendIncoming").innerHTML=data.incoming.length?data.incoming.map(x=>row(x.player,"accept","Accept")+'<button class="secondary" data-friend-action="decline" data-uid="'+escapeHtml(x.player.uid)+'">Decline</button>').join(""):"No incoming requests.";
+    document.getElementById("friendOutgoing").innerHTML=data.outgoing.length?data.outgoing.map(x=>'<div style="padding:6px 0">'+escapeHtml(x.player.username)+' <small class="muted">Pending</small></div>').join(""):"No pending sent requests.";
+    document.querySelectorAll("[data-friend-action]").forEach(b=>b.addEventListener("click",()=>friendAction(b.dataset.friendAction,b.dataset.uid)));
+  } catch(e){ids.forEach(id=>document.getElementById(id).textContent=e.message);}
+}
+async function searchPlayers() {
+  const q=document.getElementById("friendSearchInput").value.trim(),el=document.getElementById("friendSearchResults");
+  if(q.length<2){el.textContent="Enter at least 2 characters.";return;}
+  el.textContent="Searching…";
+  try {
+    const data=await apiRequest("/api/players/search?q="+encodeURIComponent(q));
+    el.innerHTML=data.players.length?data.players.map(p=>'<div class="invite-code-row" style="padding:7px 0"><span><strong>'+escapeHtml(p.username)+'</strong> <small class="muted">ELO '+p.elo+'</small></span><button class="secondary" data-add-friend="'+escapeHtml(p.uid)+'">Add friend</button></div>').join(""):"No players found.";
+    el.querySelectorAll("[data-add-friend]").forEach(b=>b.addEventListener("click",()=>friendAction("request",b.dataset.addFriend)));
+  } catch(e){el.textContent=e.message;}
+}
+async function friendAction(action,uid) {
+  const routes={request:"request",accept:"accept",decline:"decline",remove:"remove"};
+  try {
+    await apiRequest("/api/friends/"+routes[action],{method:"POST",body:JSON.stringify({uid})});
+    document.getElementById("friendsMessage").textContent=action==="request"?"Friend request sent!":"Friends updated.";
+    await loadFriends();
+  } catch(e){document.getElementById("friendsMessage").textContent=e.message;}
+}
+function appendChatMessage(message) {
+  const box=document.getElementById("chatMessages"); if(!box)return;
+  const line=document.createElement("div");
+  const name=document.createElement("strong"); name.textContent=message.username+": ";
+  const body=document.createElement("span"); body.textContent=message.text;
+  line.append(name,body); line.style.padding="4px 0"; box.appendChild(line); box.scrollTop=box.scrollHeight;
+}
+function sendGameChat(event) {
+  event.preventDefault();
+  const input=document.getElementById("chatInput"),text=input.value.trim();
+  if(!text||!socket||!room||mode!=="online")return;
+  socket.emit("gameChat",{room,text}); input.value="";
 }
 
 function quickMatch() {
