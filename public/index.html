@@ -328,6 +328,10 @@ select,input {
 .auth-panel .auth-row button {flex:1;min-width:130px}
 .auth-panel .muted {font-size:12px;color:var(--muted);margin:8px 0 0}
 .auth-error {color:#ff9c9c;font-size:13px;min-height:18px;margin-top:8px}
+.coach-panel {margin-top:14px;padding:12px;border:1px solid #46534a;border-radius:8px;background:#29332d}
+.coach-panel strong {color:#b5e58c}
+.coach-panel p {margin:7px 0 0;line-height:1.45}
+.version-label span {display:block}
 
 footer {
   text-align:center;
@@ -488,53 +492,66 @@ footer {
 
 <section id="settings" class="hidden">
   <div class="welcome">
-    <h1>Appearance Settings</h1>
-    <p>Make your chessboard your own.</p>
+    <h1>Settings</h1>
+    <p>Customize your Chess Arena experience.</p>
   </div>
 
   <div class="panel">
-    <h2>Board Customization</h2>
-
+    <h2>🎨 Appearance & Themes</h2>
     <div class="settings-grid">
       <div class="field">
-        <label>Board Theme</label>
+        <label for="boardTheme">Board Theme</label>
         <select id="boardTheme" onchange="applyTheme()">
-          <option value="forest">Forest</option>
-          <option value="classic">Classic Wood</option>
-          <option value="ocean">Ocean</option>
-          <option value="purple">Purple</option>
-          <option value="rose">Rose</option>
-          <option value="midnight">Midnight</option>
+          <option value="forest">Forest</option><option value="classic">Classic Wood</option>
+          <option value="ocean">Ocean</option><option value="purple">Purple</option>
+          <option value="rose">Rose</option><option value="midnight">Midnight</option>
         </select>
       </div>
-
       <div class="field">
-        <label>Piece Style</label>
+        <label for="pieceStyle">Piece Style</label>
         <select id="pieceStyle" onchange="applyPieces()">
-          <option value="classic">Classic</option>
-          <option value="modern">Modern</option>
-          <option value="bold">Bold</option>
+          <option value="classic">Classic</option><option value="modern">Modern</option><option value="bold">Bold</option>
         </select>
       </div>
-
       <div class="field">
-        <label>Interface Theme</label>
+        <label for="interfaceTheme">Interface Theme</label>
         <select id="interfaceTheme" onchange="applyInterface()">
-          <option value="dark">Dark</option>
-          <option value="light">Light</option>
+          <option value="dark">Dark</option><option value="light">Light</option>
         </select>
       </div>
-
       <div class="field">
-        <label>Move Highlights</label>
-        <select id="highlights">
-          <option value="on">Enabled</option>
-          <option value="off">Disabled</option>
+        <label for="highlights">Legal Move Highlights</label>
+        <select id="highlights" onchange="savePreferences();renderBoard()">
+          <option value="on">Enabled</option><option value="off">Disabled</option>
         </select>
       </div>
     </div>
-
     <p id="themeDescription" class="muted">Forest board · Classic pieces</p>
+  </div>
+
+  <div class="panel">
+    <h2>♟️ Chess Coach</h2>
+    <p class="muted">Choose how Chess Arena comments on your moves in games against the computer.</p>
+    <div class="field">
+      <label for="coachStyle">Coach personality</label>
+      <select id="coachStyle" onchange="savePreferences();updateCoachPanel('Coach preference saved. Start a bot game to see coaching tips.')">
+        <option value="off">Off</option>
+        <option value="classic">Standard Coach</option>
+        <option value="cat">Cat Coach (playful, Mittens-style)</option>
+      </select>
+    </div>
+    <p class="muted">Cat Coach is an original Chess Arena character, not the Chess.com Mittens bot. Its comments are beginner-friendly tips, not engine analysis.</p>
+  </div>
+
+  <div class="panel">
+    <h2>👤 Account & Sign-in</h2>
+    <p id="settingsAccountStatus" class="muted">Checking sign-in status…</p>
+    <div class="controls">
+      <button class="primary" onclick="signInWithGoogle()">Sign in with Google</button>
+      <button class="secondary" onclick="document.getElementById('emailAuthPanel').scrollIntoView({behavior:'smooth'})">Email sign-in options</button>
+      <button class="secondary" onclick="signOutOfChessArena()" id="settingsSignOut" disabled>Sign out</button>
+    </div>
+    <p class="muted">Email sign-in, account creation, and password reset are available in the sign-in panel above.</p>
   </div>
 </section>
 
@@ -608,6 +625,10 @@ footer {
         </div>
 
         <p id="message"></p>
+        <div class="coach-panel" id="coachPanel">
+          <strong id="coachTitle">♟️ Chess Coach</strong>
+          <p id="coachNote" class="muted">Coach tips will appear here when enabled in Settings.</p>
+        </div>
       </div>
 
       <div class="panel">
@@ -701,28 +722,47 @@ function showPage(id) {
   document.querySelectorAll(".nav").forEach(nav => {
     nav.classList.remove("active");
   });
+  if (id === "settings") updateSettingsAccount();
 }
 
+function loadPreferences() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("chessArenaPreferences") || "{}"); } catch {}
+  const allowed = {
+    boardTheme: ["forest","classic","ocean","purple","rose","midnight"],
+    pieceStyle: ["classic","modern","bold"],
+    interfaceTheme: ["dark","light"],
+    highlights: ["on","off"],
+    coachStyle: ["off","classic","cat"]
+  };
+  for (const [id,values] of Object.entries(allowed)) {
+    const el = document.getElementById(id);
+    if (el && values.includes(saved[id])) el.value = saved[id];
+  }
+}
+function savePreferences() {
+  const values = {};
+  ["boardTheme","pieceStyle","interfaceTheme","highlights","coachStyle"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) values[id] = el.value;
+  });
+  try { localStorage.setItem("chessArenaPreferences", JSON.stringify(values)); } catch {}
+}
 function applyTheme() {
   const name = document.getElementById("boardTheme").value;
-  const colors = themes[name];
-
+  const colors = themes[name] || themes.forest;
   document.documentElement.style.setProperty("--dark",colors[0]);
   document.documentElement.style.setProperty("--light",colors[1]);
-
+  savePreferences();
   updateThemeDescription();
   renderBoard();
 }
 
 function applyPieces() {
   const style = document.getElementById("pieceStyle").value;
-
-  document.getElementById("board").style.fontWeight =
-    style === "bold" ? "bold" : "normal";
-
-  document.getElementById("board").style.fontFamily =
-    '"Segoe UI Symbol","DejaVu Sans",serif';
-
+  document.getElementById("board").style.fontWeight = style === "bold" ? "bold" : "normal";
+  document.getElementById("board").style.fontFamily = '"Segoe UI Symbol","DejaVu Sans",serif';
+  savePreferences();
   updateThemeDescription();
   renderBoard();
 }
@@ -749,6 +789,7 @@ function applyInterface() {
   ["--bg","--panel","--text","--muted"].forEach((key,index) => {
     document.documentElement.style.setProperty(key,values[index]);
   });
+  savePreferences();
 }
 
 function startGame(title,gameMode) {
@@ -829,7 +870,7 @@ function renderBoard() {
         button.classList.add("last");
       }
 
-      if (targets.includes(squareName)) {
+      if (targets.includes(squareName) && document.getElementById("highlights")?.value !== "off") {
         button.classList.add("target");
         if (piece) button.classList.add("capture");
       }
@@ -905,6 +946,7 @@ function clickSquare(square) {
         }
 
         renderBoard();
+        if (mode === "bot") coachAfterMove(result);
         finishBotGameIfNeeded();
 
         if (mode === "bot" && !game.game_over()) {
@@ -932,6 +974,37 @@ function clickSquare(square) {
   renderBoard();
 }
 
+function updateCoachPanel(message) {
+  const panel = document.getElementById("coachPanel");
+  const note = document.getElementById("coachNote");
+  const title = document.getElementById("coachTitle");
+  if (!panel || !note || !title) return;
+  const style = document.getElementById("coachStyle")?.value || "off";
+  panel.classList.toggle("hidden", style === "off");
+  title.textContent = style === "cat" ? "🐱 Cat Coach" : "♟️ Chess Coach";
+  note.textContent = message || "Make your move and I'll share a small tip.";
+}
+function coachAfterMove(move) {
+  const style = document.getElementById("coachStyle")?.value || "off";
+  if (style === "off" || !move) return;
+  const cat = style === "cat";
+  let message;
+  if (move.san.includes("#")) message = cat ? "Purr-fect finish! That's checkmate. ♟️" : "Checkmate. You ended the game.";
+  else if (move.san.includes("+")) message = cat ? "Ooh, check! Make your opponent answer that. 😼" : "You gave check. Look for how your opponent can respond.";
+  else if (move.captured) message = cat ? "Crunch! You captured a piece. Just check whether anything of yours is now loose. 🐾" : "You won material. Before celebrating, check whether your moved piece is protected.";
+  else if (move.flags && (move.flags.includes("k") || move.flags.includes("q"))) message = cat ? "A safe little castle. Your king has a cozy hideout now. 🐱" : "Castling improves king safety and brings a rook toward the center.";
+  else if (move.piece === "n" || move.piece === "b") message = cat ? "A little piece development! More pieces in the game means more choices. 😺" : "You developed a minor piece. Try to bring the rest into play too.";
+  else if (move.piece === "p" && ["d4","e4","d5","e5"].includes(move.to)) message = cat ? "Claiming the center. Strategic paws! 🐾" : "Good central influence. Central squares give your pieces more options.";
+  else message = cat ? "Interesting move! Now scan for checks, captures, and threats from both sides. 😼" : "Now check your opponent's threats and look for forcing moves: checks, captures, and attacks.";
+  updateCoachPanel(message);
+}
+function updateSettingsAccount() {
+  const status = document.getElementById("settingsAccountStatus");
+  const out = document.getElementById("settingsSignOut");
+  if (!status || !out) return;
+  status.textContent = currentUser ? "Signed in as " + (currentUser.email || currentUser.displayName || "your account") : "You are currently signed out.";
+  out.disabled = !currentUser;
+}
 function botMove() {
   if (game.game_over()) {
     botThinking = false;
@@ -1334,9 +1407,11 @@ auth.onAuthStateChanged(async user => {
     document.getElementById("connection").textContent = "Offline";
     document.getElementById("adminNav").classList.add("hidden");
     currentPlayer = null; isOwner = false;
+    updateSettingsAccount();
     return;
   }
   signIn.classList.add("hidden"); mini.textContent = user.displayName || user.email || "Signed in";
+  updateSettingsAccount();
   try {
     const token = await user.getIdToken(true);
     socket = io({ auth: { token } }); attachSocketListeners();
@@ -1344,8 +1419,12 @@ auth.onAuthStateChanged(async user => {
   } catch (e) { document.getElementById("profileMessage").textContent = e.message; }
 });
 
+loadPreferences();
 applyTheme();
 applyPieces();
+applyInterface();
+updateCoachPanel();
+updateSettingsAccount();
 showPage("home");
 </script>
 
