@@ -19,14 +19,18 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;p
 footer{text-align:center;color:#87949a;padding:24px;font-size:12px}
 @media(max-width:760px){.layout{grid-template-columns:1fr}nav{position:static}nav div{columns:2}}
 </style>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"><\/script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"><\/script>
 </head>
 <body>
 <header><div class="brand">♞ CHESS ARENA · JOURNAL</div><a href="/">← Back to Chess Arena</a></header>
 <main>
 <div class="intro"><h1>The Chess Journal</h1><p>A practical guide to the rules, ideas, tactics, and strategies of chess. Use the contents to jump to a topic.</p></div>
+<section id="about-you" class="panel"><h2>About You</h2><p id="journalAccountStatus" class="muted">Checking your Chess Arena account…</p><div id="journalProfile" class="settings-grid"></div></section>
+<section id="review-history" class="panel"><h2>Game Review History</h2><p class="muted">Your saved bot-game reviews, newest first. Sign in to see reviews saved to your account.</p><div id="journalReviews" class="muted">Loading reviews…</div></section>
 <div class="layout">
 <nav><strong>CONTENTS</strong><div>
-<a href="#basics">1. The basics</a><a href="#pieces">2. How pieces move</a><a href="#special">3. Special rules</a><a href="#check">4. Check and game endings</a><a href="#draws">5. Draws</a><a href="#notation">6. Notation</a><a href="#principles">7. Opening principles</a><a href="#tactics">8. Tactical patterns</a><a href="#strategy">9. Positional strategy</a><a href="#endgames">10. Endgames</a><a href="#thinking">11. Thinking process</a><a href="#mistakes">12. Common mistakes</a><a href="#glossary">13. Glossary</a>
+<a href="#about-you">About You</a><a href="#review-history">Game Review History</a><a href="#basics">1. The basics</a><a href="#pieces">2. How pieces move</a><a href="#special">3. Special rules</a><a href="#check">4. Check and game endings</a><a href="#draws">5. Draws</a><a href="#notation">6. Notation</a><a href="#principles">7. Opening principles</a><a href="#tactics">8. Tactical patterns</a><a href="#strategy">9. Positional strategy</a><a href="#endgames">10. Endgames</a><a href="#thinking">11. Thinking process</a><a href="#mistakes">12. Common mistakes</a><a href="#glossary">13. Glossary</a>
 </div></nav>
 <div>
 <section id="basics" class="panel"><h2>1. The basics</h2>
@@ -93,5 +97,50 @@ footer{text-align:center;color:#87949a;padding:24px;font-size:12px}
 </div>
 </main>
 <footer>Chess Arena · Journal v1</footer>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCIbo-yxIBGAAo-xdsI26lwdNSlmUGg-Q0",
+  authDomain: "chessarena-18ca1.firebaseapp.com",
+  projectId: "chessarena-18ca1",
+  storageBucket: "chessarena-18ca1.firebasestorage.app",
+  messagingSenderId: "266932279206",
+  appId: "1:266932279206:web:69befbb7719f18b05ee167",
+  measurementId: "G-2N3G7RM9NS"
+};
+firebase.initializeApp(firebaseConfig);
+const journalAuth=firebase.auth();
+async function journalApi(path){
+  const user=journalAuth.currentUser;
+  if(!user) throw new Error("Sign in to Chess Arena to view your personal journal.");
+  const token=await user.getIdToken();
+  const response=await fetch(path,{headers:{Authorization:"Bearer "+token}});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(data.error||"Request failed.");
+  return data;
+}
+function journalEscape(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function journalStat(label,value){return '<div style="padding:12px;background:#293238;border-radius:8px"><div class="muted">'+label+'</div><strong style="font-size:23px">'+journalEscape(value)+'</strong></div>';}
+async function loadJournal(){
+  const account=document.getElementById("journalAccountStatus");
+  const profile=document.getElementById("journalProfile");
+  const reviews=document.getElementById("journalReviews");
+  if(!journalAuth.currentUser){account.textContent="You are signed out. Use the Back to Chess Arena link to sign in, then return here.";profile.innerHTML="";reviews.textContent="Sign in to see saved game reviews.";return;}
+  try{
+    const [me,history]=await Promise.all([journalApi("/api/me"),journalApi("/api/game-reviews")]);
+    const p=me.player;
+    account.textContent="Signed in as "+p.username;
+    profile.innerHTML=journalStat("Username",p.username)+journalStat("Online ELO",p.elo)+journalStat("Bot ELO",p.botElo)+journalStat("Games played",p.games)+journalStat("Wins",p.wins)+journalStat("Losses",p.losses)+journalStat("Draws",p.draws)+journalStat("Win rate",p.games?Math.round(p.wins/p.games*100)+"%":"—");
+    if(!history.reviews.length){reviews.textContent="No saved game reviews yet. Finish a bot game and open Review Game while signed in to add one.";return;}
+    reviews.innerHTML=history.reviews.map(r=>{
+      const date=r.createdAt?new Date(r.createdAt).toLocaleString():"Date unavailable";
+      const counts=r.counts||{};
+      const summary=["Best","Excellent","Good","Inaccuracy","Mistake","Blunder","Missed win","Unrated"].map(k=>k+": "+(counts[k]||0)).join(" · ");
+      const moves=(r.moves||[]).map(m=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #39434a"><span>'+journalEscape(m.number)+'. '+journalEscape(m.turn)+' '+journalEscape(m.san)+'</span><strong>'+journalEscape(m.label)+'</strong></div>').join("");
+      return '<details style="padding:12px 0;border-bottom:1px solid #39434a"><summary style="cursor:pointer"><strong>'+journalEscape(date)+'</strong> · '+journalEscape(String(r.result||"unknown").toUpperCase())+' · Bot ELO '+journalEscape(r.opponentElo)+'</summary><p class="muted">'+journalEscape(summary)+'</p><div>'+moves+'</div></details>';
+    }).join("");
+  }catch(e){account.textContent=e.message;reviews.textContent=e.message;}
+}
+journalAuth.onAuthStateChanged(()=>loadJournal());
+</script>
 </body>
 </html>
