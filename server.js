@@ -359,6 +359,17 @@ io.on('connection', socket => {
     if (!host || host === socket.id || !io.sockets.sockets.has(host)) { socket.emit('errorMessage', 'Invalid or expired invitation.'); return; }
     invitations.delete(code); startGame(host, socket.id, 'private-' + code, false);
   });
+  socket.on('gameChat', ({room,text} = {}) => {
+    const g=games.get(room);
+    if(!g || g.finished) return;
+    if(g.players.w.socketId!==socket.id && g.players.b.socketId!==socket.id) return;
+    const message=String(text||'').replace(/[\\u0000-\\u001f\\u007f]/g,' ').trim().slice(0,240);
+    if(!message) return;
+    const now=Date.now();
+    if(now-(socket.data.lastChatAt||0)<800) { socket.emit('chatNotice','Please wait a moment before sending another message.'); return; }
+    socket.data.lastChatAt=now;
+    io.to(room).emit('gameChatMessage',{username:String(socket.data.username||'Player').slice(0,24),text:message,at:now});
+  });
   socket.on('makeMove', ({ room, from, to, promotion } = {}) => {
     const g = games.get(room); if (!g || g.finished) return;
     const color = g.players.w.socketId === socket.id ? 'w' : g.players.b.socketId === socket.id ? 'b' : null;
