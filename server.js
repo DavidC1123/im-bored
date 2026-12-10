@@ -108,17 +108,17 @@ app.get('/api/friends', requireAuth, async (req,res) => {
   try {
     const [friends,incoming,outgoing]=await Promise.all([
       db.collection('friendships').where('members','array-contains',req.user.uid).get(),
-      db.collection('friendRequests').where('toUid','==',req.user.uid).where('status','==','pending').get(),
-      db.collection('friendRequests').where('fromUid','==',req.user.uid).where('status','==','pending').get()
+      db.collection('friendRequests').where('toUid','==',req.user.uid).get(),
+      db.collection('friendRequests').where('fromUid','==',req.user.uid).get()
     ]);
     const friendUids=friends.docs.map(d=>d.data().members.find(uid=>uid!==req.user.uid)).filter(Boolean);
-    const all=[...new Set([...friendUids,...incoming.docs.map(d=>d.data().fromUid),...outgoing.docs.map(d=>d.data().toUid)])];
+    const all=[...new Set([...friendUids,...incoming.docs.filter(d=>d.data().status==='pending').map(d=>d.data().fromUid),...outgoing.docs.filter(d=>d.data().status==='pending').map(d=>d.data().toUid)])];
     const docs=await Promise.all(all.map(uid=>db.collection('players').doc(uid).get()));
     const profiles=Object.fromEntries(docs.filter(d=>d.exists).map(d=>[d.id,{uid:d.id,username:d.data().username||'Player',elo:d.data().elo||1000}]));
     res.json({
       friends:friendUids.map(uid=>profiles[uid]).filter(Boolean),
-      incoming:incoming.docs.map(d=>({id:d.id,player:profiles[d.data().fromUid]})).filter(x=>x.player),
-      outgoing:outgoing.docs.map(d=>({id:d.id,player:profiles[d.data().toUid]})).filter(x=>x.player)
+      incoming:incoming.docs.filter(d=>d.data().status==='pending').map(d=>({id:d.id,player:profiles[d.data().fromUid]})).filter(x=>x.player),
+      outgoing:outgoing.docs.filter(d=>d.data().status==='pending').map(d=>({id:d.id,player:profiles[d.data().toUid]})).filter(x=>x.player)
     });
   } catch(e) { console.error(e); res.status(500).json({error:'Could not load friends.'}); }
 });
