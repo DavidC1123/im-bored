@@ -1,0 +1,1161 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess Arena | Play Chess Online</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+
+<style>
+
+:root {
+  --bg:#171b1f;
+  --panel:#22282d;
+  --text:#f2f4f5;
+  --muted:#aab3ba;
+  --accent:#70a84b;
+  --light:#eeeed2;
+  --dark:#769656;
+}
+
+* {box-sizing:border-box}
+
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,sans-serif;
+}
+
+button,input,select {font:inherit}
+
+button {
+  border:0;
+  border-radius:7px;
+  padding:11px 15px;
+  cursor:pointer;
+  font-weight:bold;
+}
+
+button:hover {filter:brightness(1.12)}
+button:disabled {opacity:.5;cursor:not-allowed}
+
+.primary {background:var(--accent);color:#10180c}
+.secondary {background:#38434a;color:white}
+.danger {background:#a74343;color:white}
+.full {width:100%;margin:5px 0}
+
+.topbar {
+  height:65px;
+  background:#20272b;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:0 22px;
+  border-bottom:1px solid #394147;
+}
+
+.brand {
+  font-size:22px;
+  font-weight:800;
+  display:flex;
+  gap:10px;
+  align-items:center;
+}
+
+.brand span {color:#8dc45f;font-size:30px}
+
+#connection {font-size:13px;color:#a8dc84}
+
+.layout {
+  display:grid;
+  grid-template-columns:205px minmax(0,1fr) 250px;
+  gap:18px;
+  max-width:1450px;
+  margin:auto;
+  padding:22px;
+}
+
+.sidebar,.panel {
+  background:var(--panel);
+  border:1px solid #333d43;
+  border-radius:12px;
+}
+
+.sidebar {
+  padding:14px;
+  height:fit-content;
+}
+
+.nav-label {
+  color:var(--muted);
+  font-size:11px;
+  text-transform:uppercase;
+  margin:18px 8px 8px;
+}
+
+.nav {
+  width:100%;
+  text-align:left;
+  background:transparent;
+  color:var(--text);
+  margin:3px 0;
+  padding:12px;
+}
+
+.nav:hover,.nav.active {
+  background:#36443b;
+  color:#b5e58c;
+}
+
+.content {min-width:0}
+.welcome {margin-bottom:18px}
+.welcome h1 {margin:0 0 7px;font-size:27px}
+.welcome p {margin:0;color:var(--muted)}
+
+.panel {padding:17px;margin-bottom:16px}
+.panel h2 {font-size:18px;margin:0 0 14px}
+
+.muted {color:var(--muted);font-size:13px}
+.hidden {display:none!important}
+
+.actions {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+
+.action-card {
+  background:#2b3439;
+  color:white;
+  text-align:left;
+  min-height:105px;
+  border:1px solid #404a50;
+}
+
+.action-card:hover {border-color:#8dc45f}
+.action-card span {display:block;font-size:27px;margin-bottom:8px}
+.action-card small {display:block;color:var(--muted);font-weight:normal;margin-top:5px}
+
+hr {border:0;border-top:1px solid #39434a;margin:18px 0}
+
+.field {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+}
+
+.field label,label {font-size:12px;color:var(--muted)}
+
+select,input {
+  width:100%;
+  padding:10px;
+  border:1px solid #48535a;
+  border-radius:6px;
+  background:#151b1f;
+  color:white;
+}
+
+.settings-grid {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:14px;
+}
+
+.game-area {
+  display:grid;
+  grid-template-columns:minmax(0,600px) minmax(180px,1fr);
+  gap:15px;
+  align-items:start;
+}
+
+.board-wrap {width:100%;min-width:0}
+
+.player-bar {
+  background:var(--panel);
+  border-radius:8px;
+  padding:10px;
+  margin:8px 0;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.clock {
+  background:#111619;
+  padding:8px 13px;
+  border-radius:5px;
+  font-size:19px;
+  font-weight:bold;
+}
+
+.board {
+  width:100%;
+  aspect-ratio:1;
+  display:grid;
+  grid-template-columns:repeat(8,1fr);
+  overflow:hidden;
+  border-radius:4px;
+  user-select:none;
+}
+
+.square {
+  aspect-ratio:1;
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border:0;
+  border-radius:0;
+  padding:0;
+  font-family:"Segoe UI Symbol","DejaVu Sans",serif;
+  font-size:clamp(25px,5vw,62px);
+  line-height:1;
+}
+
+.square.light {background:var(--light)}
+.square.dark {background:var(--dark)}
+.square.selected {background:#e6d34b!important}
+.square.last {box-shadow:inset 0 0 0 5px #e4d45a}
+
+.square.target:after {
+  content:"";
+  position:absolute;
+  width:25%;
+  height:25%;
+  background:#243d25;
+  opacity:.55;
+  border-radius:50%;
+}
+
+.square.target.capture:after {
+  width:85%;
+  height:85%;
+  background:transparent;
+  border:5px solid #243d25;
+}
+
+.white-piece {
+  color:#fffdf2;
+  text-shadow:1px 2px 2px #292929;
+  z-index:1;
+}
+
+.black-piece {
+  color:#242424;
+  text-shadow:1px 1px 1px white;
+  z-index:1;
+}
+
+.coord {
+  position:absolute;
+  font-size:10px;
+  bottom:2px;
+  left:3px;
+  color:#333;
+  z-index:2;
+}
+
+.status {
+  color:#b5e58c;
+  font-weight:bold;
+  margin-bottom:12px;
+}
+
+.move-list {
+  height:220px;
+  overflow:auto;
+  background:#161c20;
+  padding:10px;
+  border-radius:6px;
+  font-size:13px;
+  line-height:2;
+}
+
+.move-row {
+  display:grid;
+  grid-template-columns:35px 1fr 1fr;
+  gap:5px;
+}
+
+.controls {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:12px;
+}
+
+.controls button {flex:1}
+#onlineStatus,#message {color:#a8dc84;font-size:13px;margin-top:10px}
+
+.right-column {min-width:0}
+.auth-actions {display:flex;align-items:center;gap:9px}
+.auth-actions button {padding:8px 12px}
+.player-mini {font-size:12px;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.data-table {width:100%;border-collapse:collapse;font-size:13px}
+.data-table th,.data-table td {padding:9px 7px;text-align:left;border-bottom:1px solid #39434a}
+.data-table th {color:var(--muted)}
+.data-table button {padding:6px 9px;margin:2px}
+.avatar {width:28px;height:28px;border-radius:50%;vertical-align:middle;margin-right:7px}
+@media(max-width:700px){.topbar{padding:0 12px}.auth-actions{gap:4px}.player-mini{max-width:95px}}
+.right-column button {width:100%;margin-bottom:8px}
+
+footer {
+  text-align:center;
+  color:#87949a;
+  padding:22px;
+  font-size:12px;
+}
+
+@media(max-width:1050px) {
+  .layout {grid-template-columns:170px minmax(0,1fr)}
+  .right-column {grid-column:2}
+}
+
+@media(max-width:700px) {
+  .layout {display:block;padding:10px}
+  .sidebar {display:none}
+  .game-area {grid-template-columns:1fr}
+  .right-column {margin-top:15px}
+  .topbar {padding:0 12px}
+  .welcome h1 {font-size:22px}
+  .settings-grid {grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+
+<body>
+
+<header class="topbar">
+  <div class="brand"><span>♞</span> CHESS ARENA</div>
+  <div class="auth-actions">
+    <span id="playerMini" class="player-mini">Not signed in</span>
+    <button id="signInButton" class="primary" onclick="signInWithGoogle()">Sign in with Google</button>
+    <span id="connection">Offline</span>
+  </div>
+</header>
+
+<div class="layout">
+
+<aside class="sidebar">
+  <div class="nav-label">MAIN MENU</div>
+  <button class="nav active" onclick="showPage('home')">⌂ Home</button>
+  <button class="nav" onclick="showPage('play')">♟ Play Chess</button>
+  <button class="nav" onclick="startBot()">🤖 Play a Bot</button>
+  <button class="nav" onclick="showPage('online')">🌐 Online Play</button>
+
+  <div class="nav-label">PERSONALIZE</div>
+  <button class="nav" onclick="showPage('settings')">🎨 Appearance</button>
+  <button class="nav" onclick="showPage('profile');loadProfile();">👤 Profile</button>
+  <button class="nav" onclick="showPage('leaderboard');loadLeaderboard();">🏆 Leaderboard</button>
+  <button id="adminNav" class="nav hidden" onclick="showPage('admin');loadAdmin();">🛡️ Owner Tools</button>
+</aside>
+
+<main class="content">
+
+<section id="home">
+  <div class="welcome">
+    <h1>Welcome to Chess Arena</h1>
+    <p>Think ahead. Make your move. Become a better player.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Choose your game</h2>
+
+    <div class="actions">
+      <button class="action-card" onclick="startBot()">
+        <span>🤖</span> Play Computer
+        <small>Challenge an AI opponent</small>
+      </button>
+
+      <button class="action-card" onclick="showPage('online')">
+        <span>🌍</span> Play Online
+        <small>Find another player</small>
+      </button>
+
+      <button class="action-card" onclick="createPrivate()">
+        <span>👥</span> Invite a Friend
+        <small>Create a private game</small>
+      </button>
+
+      <button class="action-card" onclick="showPage('settings')">
+        <span>🎨</span> Customize
+        <small>Change your chessboard</small>
+      </button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Your Chess Experience</h2>
+    <p class="muted">Play against computer opponents or challenge other players online.</p>
+  </div>
+</section>
+
+<section id="play" class="hidden">
+  <div class="welcome">
+    <h1>Play Chess</h1>
+    <p>Choose your opponent.</p>
+  </div>
+  <div class="panel">
+    <button class="primary" onclick="startBot()">Play Against a Bot</button>
+    <button class="secondary" onclick="showPage('online')">Find an Online Opponent</button>
+  </div>
+</section>
+
+<section id="online" class="hidden">
+  <div class="welcome">
+    <h1>Online Multiplayer</h1>
+    <p>Challenge players around the world.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Quick Match</h2>
+    <button class="primary full" onclick="quickMatch()">Find Opponent</button>
+    <button class="secondary full" onclick="cancelMatch()">Cancel Search</button>
+
+    <hr>
+
+    <h2>Private Game</h2>
+    <button class="primary full" onclick="createPrivate()">Create Invitation</button>
+
+    <p class="muted">Enter a friend's invitation code:</p>
+    <input id="inviteCode" placeholder="Invitation code">
+    <button class="secondary full" onclick="joinPrivate()">Join Game</button>
+
+    <p id="onlineStatus">Waiting for connection...</p>
+  </div>
+</section>
+
+<section id="settings" class="hidden">
+  <div class="welcome">
+    <h1>Appearance Settings</h1>
+    <p>Make your chessboard your own.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Board Customization</h2>
+
+    <div class="settings-grid">
+      <div class="field">
+        <label>Board Theme</label>
+        <select id="boardTheme" onchange="applyTheme()">
+          <option value="forest">Forest</option>
+          <option value="classic">Classic Wood</option>
+          <option value="ocean">Ocean</option>
+          <option value="purple">Purple</option>
+          <option value="rose">Rose</option>
+          <option value="midnight">Midnight</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Piece Style</label>
+        <select id="pieceStyle" onchange="applyPieces()">
+          <option value="classic">Classic</option>
+          <option value="modern">Modern</option>
+          <option value="bold">Bold</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Interface Theme</label>
+        <select id="interfaceTheme" onchange="applyInterface()">
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Move Highlights</label>
+        <select id="highlights">
+          <option value="on">Enabled</option>
+          <option value="off">Disabled</option>
+        </select>
+      </div>
+    </div>
+
+    <p id="themeDescription" class="muted">Forest board · Classic pieces</p>
+  </div>
+</section>
+
+<section id="profile" class="hidden">
+  <div class="welcome">
+    <h1>Player Profile</h1>
+    <p>Your chess profile.</p>
+  </div>
+  <div class="panel">
+    <h2 id="profileName">Your profile</h2>
+    <p id="profileEmail" class="muted">Sign in with Google to create your player profile.</p>
+    <div class="settings-grid">
+      <div><p class="muted">ELO rating</p><h2 id="profileElo">—</h2></div>
+      <div><p class="muted">Games played</p><h2 id="profileGames">0</h2></div>
+      <div><p class="muted">Wins</p><h2 id="profileWins">0</h2></div>
+      <div><p class="muted">Losses / Draws</p><h2 id="profileRecord">0 / 0</h2></div>
+    </div>
+    <hr>
+    <div class="field"><label>Display name</label><input id="displayNameInput" maxlength="24" placeholder="Your chess name"></div>
+    <button class="primary full" onclick="saveDisplayName()">Save display name</button>
+    <button class="secondary full" onclick="signOutOfChessArena()">Sign out</button>
+    <p id="profileMessage" class="muted"></p>
+  </div>
+</section>
+
+<section id="leaderboard" class="hidden">
+  <div class="welcome"><h1>Leaderboard</h1><p>Top rated Chess Arena players.</p></div>
+  <div class="panel"><div id="leaderboardContent" class="muted">Loading leaderboard...</div></div>
+</section>
+
+<section id="admin" class="hidden">
+  <div class="welcome"><h1>Owner Moderation</h1><p>Manage reports and player access.</p></div>
+  <div class="panel"><h2>Player Accounts</h2><div id="adminPlayers" class="muted">Loading players...</div></div>
+  <div class="panel"><h2>Player Reports</h2><div id="adminReports" class="muted">Loading reports...</div></div>
+</section>
+
+<section id="game" class="hidden">
+  <div class="welcome">
+    <h1 id="gameTitle">Chess Game</h1>
+    <p id="gameSubtitle">Select a piece to begin.</p>
+  </div>
+
+  <div class="game-area">
+    <div class="board-wrap">
+      <div class="player-bar">
+        <span id="opponentName">Computer Opponent</span>
+        <span class="clock" id="opponentClock">10:00</span>
+      </div>
+
+      <div id="board" class="board"></div>
+
+      <div class="player-bar">
+        <span>♙ You</span>
+        <span class="clock" id="myClock">10:00</span>
+      </div>
+    </div>
+
+    <div class="game-info">
+      <div class="panel">
+        <div id="gameStatus" class="status">White to move</div>
+        <p class="muted">Move History</p>
+        <div id="moveList" class="move-list"></div>
+
+        <div class="controls">
+          <button class="secondary" onclick="undoMove()">Undo</button>
+          <button class="secondary" onclick="restartGame()">Restart</button>
+          <button class="danger" onclick="exitGame()">Exit</button>
+        </div>
+
+        <p id="message"></p>
+      </div>
+
+      <div class="panel">
+        <h3>Game Settings</h3>
+        <label>Bot Difficulty</label>
+        <select id="botLevel">
+          <option value="easy">Beginner</option>
+          <option value="medium" selected>Intermediate</option>
+          <option value="hard">Advanced</option>
+        </select>
+        <p id="gameModeLabel" class="muted">Local game</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<aside class="right-column">
+  <div class="panel">
+    <h2>Quick Play</h2>
+    <button class="primary full" onclick="startBot()">Play a Bot</button>
+    <button class="secondary full" onclick="showPage('online')">Find Players</button>
+  </div>
+
+  <div class="panel">
+    <h2>Your Board</h2>
+    <p id="themeDescriptionSide" class="muted">Forest board</p>
+    <button class="secondary full" onclick="showPage('settings')">Customize Board</button>
+  </div>
+</aside>
+
+</div>
+
+<footer>Chess Arena · An independent chess platform</footer>
+
+<script>
+
+const ChessGame = window.Chess;
+let socket = null;
+let currentUser = null;
+let currentPlayer = null;
+let isOwner = false;
+
+let game = new ChessGame();
+let mode = "bot";
+let room = null;
+let myColor = "w";
+let selected = null;
+let targets = [];
+let lastMove = null;
+let botThinking = false;
+let gamesPlayed = 0;
+
+const glyph = {
+  K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",
+  k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"
+};
+
+const themes = {
+  forest:["#769656","#eeeed2"],
+  classic:["#b58863","#f0d9b5"],
+  ocean:["#4b83a5","#dceaf3"],
+  purple:["#8064a2","#e8dff2"],
+  rose:["#c87988","#f5e3e6"],
+  midnight:["#404b64","#c7d1df"]
+};
+
+function showPage(id) {
+  document.querySelectorAll("main section").forEach(section => {
+    section.classList.add("hidden");
+  });
+
+  document.getElementById(id).classList.remove("hidden");
+
+  document.querySelectorAll(".nav").forEach(nav => {
+    nav.classList.remove("active");
+  });
+}
+
+function applyTheme() {
+  const name = document.getElementById("boardTheme").value;
+  const colors = themes[name];
+
+  document.documentElement.style.setProperty("--dark",colors[0]);
+  document.documentElement.style.setProperty("--light",colors[1]);
+
+  updateThemeDescription();
+  renderBoard();
+}
+
+function applyPieces() {
+  const style = document.getElementById("pieceStyle").value;
+
+  document.getElementById("board").style.fontWeight =
+    style === "bold" ? "bold" : "normal";
+
+  document.getElementById("board").style.fontFamily =
+    '"Segoe UI Symbol","DejaVu Sans",serif';
+
+  updateThemeDescription();
+  renderBoard();
+}
+
+function updateThemeDescription() {
+  const description =
+    document.getElementById("boardTheme").value +
+    " board · " +
+    document.getElementById("pieceStyle").value +
+    " pieces";
+
+  document.getElementById("themeDescription").textContent = description;
+  document.getElementById("themeDescriptionSide").textContent = description;
+}
+
+function applyInterface() {
+  const light =
+    document.getElementById("interfaceTheme").value === "light";
+
+  const values = light
+    ? ["#e9edef","#ffffff","#1d272d","#5d6a70"]
+    : ["#171b1f","#22282d","#f2f4f5","#aab3ba"];
+
+  ["--bg","--panel","--text","--muted"].forEach((key,index) => {
+    document.documentElement.style.setProperty(key,values[index]);
+  });
+}
+
+function startGame(title,gameMode) {
+  game = new ChessGame();
+  mode = gameMode;
+  room = null;
+  myColor = "w";
+  selected = null;
+  targets = [];
+  lastMove = null;
+  botThinking = false;
+
+  document.getElementById("gameTitle").textContent = title;
+  document.getElementById("gameSubtitle").textContent =
+    "Select a piece and choose a highlighted square.";
+
+  document.getElementById("gameModeLabel").textContent =
+    gameMode === "bot" ? "Computer opponent" : "Online multiplayer";
+
+  document.getElementById("opponentName").textContent =
+    gameMode === "bot" ? "Computer opponent" : "Online opponent";
+
+  document.getElementById("message").textContent = "";
+  document.getElementById("opponentClock").textContent = "10:00";
+  document.getElementById("myClock").textContent = "10:00";
+
+  showPage("game");
+  renderBoard();
+}
+
+function startBot() {
+  gamesPlayed++;
+  document.getElementById("gamesPlayed").textContent = gamesPlayed;
+  startGame("Play Against Computer","bot");
+}
+
+function renderBoard() {
+  const board = document.getElementById("board");
+  if (!board) return;
+
+  board.innerHTML = "";
+
+  for (let row=0; row<8; row++) {
+    for (let col=0; col<8; col++) {
+      const actualRow = myColor === "w" ? row : 7-row;
+      const actualCol = myColor === "w" ? col : 7-col;
+
+      const squareName =
+        "abcdefgh"[actualCol] + (8-actualRow);
+
+      const piece = game.get(squareName);
+      const button = document.createElement("button");
+
+      button.className = "square " +
+        ((actualRow+actualCol)%2===0 ? "light":"dark");
+
+      if (selected === squareName)
+        button.classList.add("selected");
+
+      if (lastMove &&
+          (lastMove.from === squareName ||
+           lastMove.to === squareName)) {
+        button.classList.add("last");
+      }
+
+      if (targets.includes(squareName)) {
+        button.classList.add("target");
+        if (piece) button.classList.add("capture");
+      }
+
+      if (piece) {
+        const span = document.createElement("span");
+        const key = piece.color === "w"
+          ? piece.type.toUpperCase()
+          : piece.type;
+
+        span.textContent = glyph[key];
+        span.className = piece.color === "w"
+          ? "white-piece" : "black-piece";
+
+        button.appendChild(span);
+      }
+
+      if (col === 0) {
+        const coord = document.createElement("span");
+        coord.className = "coord";
+        coord.textContent = 8-row;
+        button.appendChild(coord);
+      }
+
+      button.addEventListener("click",() => {
+        clickSquare(squareName);
+      });
+
+      board.appendChild(button);
+    }
+  }
+
+  renderHistory();
+  updateStatus();
+}
+
+function clickSquare(square) {
+  if (game.game_over() || botThinking) return;
+
+  if (mode === "online" && game.turn() !== myColor) return;
+
+  const piece = game.get(square);
+
+  if (selected) {
+    const possible = game.moves({
+      square:selected,
+      verbose:true
+    }).find(move => move.to === square);
+
+    if (possible) {
+      const result = game.move({
+        from:selected,
+        to:square,
+        promotion:"q"
+      });
+
+      if (result) {
+        lastMove = {from:result.from,to:result.to};
+        selected = null;
+        targets = [];
+
+        if (mode === "online") {
+          game.undo();
+
+          socket.emit("makeMove",{
+            room,
+            from:result.from,
+            to:result.to,
+            promotion:"q"
+          });
+
+          return;
+        }
+
+        renderBoard();
+
+        if (mode === "bot" && !game.game_over()) {
+          botThinking = true;
+          setTimeout(botMove,450);
+        }
+
+        return;
+      }
+    }
+  }
+
+  if (piece && piece.color === game.turn()) {
+    selected = square;
+
+    targets = game.moves({
+      square,
+      verbose:true
+    }).map(move => move.to);
+  } else {
+    selected = null;
+    targets = [];
+  }
+
+  renderBoard();
+}
+
+function botMove() {
+  if (game.game_over()) {
+    botThinking = false;
+    return;
+  }
+
+  const moves = game.moves({verbose:true});
+
+  if (!moves.length) {
+    botThinking = false;
+    return;
+  }
+
+  const level = document.getElementById("botLevel").value;
+  let chosen;
+
+  if (level === "easy") {
+    chosen = moves[Math.floor(Math.random()*moves.length)];
+  } else {
+    const values = {p:1,n:3,b:3,r:5,q:9};
+
+    const scored = moves.map(move => {
+      let score = Math.random() * (level === "medium" ? 5 : 1);
+
+      if (move.captured) {
+        score += (values[move.captured] || 0) *
+          (level === "hard" ? 2 : 1);
+      }
+
+      if (move.san.includes("+")) score += 2;
+      if (move.san.includes("#")) score += 100;
+
+      return {move,score};
+    });
+
+    scored.sort((a,b) => b.score-a.score);
+    chosen = scored[0].move;
+  }
+
+  const result = game.move({
+    from:chosen.from,
+    to:chosen.to,
+    promotion:"q"
+  });
+
+  if (result) {
+    lastMove = {from:result.from,to:result.to};
+  }
+
+  botThinking = false;
+  renderBoard();
+}
+
+function renderHistory() {
+  const list = document.getElementById("moveList");
+  list.innerHTML = "";
+
+  const history = game.history();
+
+  for (let i=0; i<history.length; i+=2) {
+    const row = document.createElement("div");
+    row.className = "move-row";
+
+    [
+      Math.floor(i/2)+1+".",
+      history[i] || "",
+      history[i+1] || ""
+    ].forEach(value => {
+      const span = document.createElement("span");
+      span.textContent = value;
+      row.appendChild(span);
+    });
+
+    list.appendChild(row);
+  }
+
+  list.scrollTop = list.scrollHeight;
+}
+
+function updateStatus() {
+  let status = game.turn() === "w"
+    ? "White to move"
+    : "Black to move";
+
+  if (game.in_check()) status += " · Check!";
+
+  if (game.in_checkmate()) status = "Checkmate!";
+  else if (game.in_stalemate()) status = "Stalemate!";
+  else if (game.in_draw()) status = "Draw!";
+
+  document.getElementById("gameStatus").textContent = status;
+}
+
+function undoMove() {
+  if (mode === "online") {
+    document.getElementById("message").textContent =
+      "Undo is unavailable in online games.";
+    return;
+  }
+
+  if (game.history().length) game.undo();
+
+  if (mode === "bot" && game.history().length) game.undo();
+
+  selected = null;
+  targets = [];
+  lastMove = null;
+  botThinking = false;
+
+  renderBoard();
+}
+
+function restartGame() {
+  if (mode === "online") {
+    document.getElementById("message").textContent =
+      "Start another online game to restart.";
+    return;
+  }
+
+  startGame(
+    mode === "bot" ? "Play Against Computer" : "Chess Game",
+    mode
+  );
+}
+
+function exitGame() {
+  room = null;
+  showPage("home");
+}
+
+function quickMatch() {
+  if (!currentUser) {
+    document.getElementById("onlineStatus").textContent = "Sign in with Google before playing online.";
+    return;
+  }
+  if (!socket || !socket.connected) {
+    document.getElementById("onlineStatus").textContent =
+      "Server connection unavailable. Please wait a moment and try again.";
+    return;
+  }
+
+  socket.emit("quickMatch");
+
+  document.getElementById("onlineStatus").textContent =
+    "Searching for an opponent...";
+}
+
+function cancelMatch() {
+  if (socket) socket.emit("cancelMatch");
+
+  document.getElementById("onlineStatus").textContent =
+    "Search cancelled.";
+}
+
+function createPrivate() {
+  if (!currentUser) {
+    document.getElementById("onlineStatus").textContent = "Sign in with Google before creating a private game.";
+    return;
+  }
+  if (!socket || !socket.connected) {
+    document.getElementById("onlineStatus").textContent =
+      "Connect to the server first.";
+    return;
+  }
+
+  socket.emit("createPrivate");
+}
+
+function joinPrivate() {
+  const code = document.getElementById("inviteCode").value.trim();
+
+  if (!code) {
+    document.getElementById("onlineStatus").textContent =
+      "Enter an invitation code.";
+    return;
+  }
+
+  if (!socket || !socket.connected) {
+    document.getElementById("onlineStatus").textContent =
+      "Server connection unavailable.";
+    return;
+  }
+
+  socket.emit("joinPrivate",{code});
+}
+
+function attachSocketListeners() {
+  if (!socket) return;
+  socket.on("connect",() => { document.getElementById("connection").textContent = "● Connected"; });
+  socket.on("connect_error",err => { document.getElementById("connection").textContent = "Sign-in needed"; document.getElementById("onlineStatus").textContent = err.message || "Could not authenticate."; });
+  socket.on("disconnect",() => { document.getElementById("connection").textContent = "○ Disconnected"; });
+  socket.on("searching",() => { document.getElementById("onlineStatus").textContent = "Waiting for another player..."; });
+  socket.on("privateCreated",({code}) => { document.getElementById("onlineStatus").textContent = "Invitation code: " + code + ". Share it with your friend."; });
+  socket.on("gameStarted",data => {
+    startGame("Online Chess","online"); room = data.room; myColor = data.color;
+    document.getElementById("opponentName").textContent = data.opponent || "Online opponent";
+    document.getElementById("gameSubtitle").textContent = "You are playing " + (myColor === "w" ? "White" : "Black") + (data.rated ? " · Rated game" : " · Unrated private game");
+    document.getElementById("onlineStatus").textContent = "Game started!"; renderBoard();
+  });
+  socket.on("gameState",data => {
+    if (!room) return;
+    game.load(data.fen); selected = null; targets = []; renderBoard();
+    document.getElementById("gameStatus").textContent = data.status;
+  });
+  socket.on("gameOver",data => {
+    document.getElementById("gameStatus").textContent = "Game over · " + data.result + " · ELO " + (data.whiteEloChange >= 0 ? "+" : "") + data.whiteEloChange + " / " + (data.blackEloChange >= 0 ? "+" : "") + data.blackEloChange;
+    loadProfile(); loadLeaderboard();
+  });
+  socket.on("errorMessage",message => { document.getElementById("onlineStatus").textContent = message; });
+  socket.on("opponentDisconnected",() => { document.getElementById("gameStatus").textContent = "Your opponent disconnected."; });
+}
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCIbo-yxIBGAAo-xdsI26lwdNSlmUG-gQ0",
+  authDomain: "chessarena-18ca1.firebaseapp.com",
+  projectId: "chessarena-18ca1",
+  storageBucket: "chessarena-18ca1.firebasestorage.app",
+  messagingSenderId: "266932279206",
+  appId: "1:266932279206:web:69befbb7719f18b05ee167",
+  measurementId: "G-2N3G7RM9NS"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+
+async function signInWithGoogle() {
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    await auth.signInWithPopup(provider);
+  } catch (e) { alert(e.message || "Google sign-in failed."); }
+}
+async function signOutOfChessArena() { if (socket) socket.disconnect(); await auth.signOut(); }
+async function apiRequest(path, options = {}) {
+  if (!currentUser) throw new Error("Please sign in with Google first.");
+  const token = await currentUser.getIdToken();
+  const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token, ...(options.headers || {}) } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Request failed.");
+  return data;
+}
+async function loadProfile() {
+  if (!currentUser) { document.getElementById("profileEmail").textContent = "Sign in with Google to see your profile."; return; }
+  try {
+    const data = await apiRequest("/api/me"); currentPlayer = data.player; isOwner = data.isOwner;
+    document.getElementById("profileName").textContent = currentPlayer.username;
+    document.getElementById("profileEmail").textContent = currentUser.email || "Google account";
+    document.getElementById("profileElo").textContent = currentPlayer.elo;
+    document.getElementById("profileGames").textContent = currentPlayer.games;
+    document.getElementById("profileWins").textContent = currentPlayer.wins;
+    document.getElementById("profileRecord").textContent = currentPlayer.losses + " / " + currentPlayer.draws;
+    document.getElementById("displayNameInput").value = currentPlayer.username;
+    document.getElementById("adminNav").classList.toggle("hidden", !isOwner);
+  } catch (e) { document.getElementById("profileMessage").textContent = e.message; }
+}
+async function saveDisplayName() {
+  try { await apiRequest("/api/profile/name", { method: "POST", body: JSON.stringify({ username: document.getElementById("displayNameInput").value }) });
+    document.getElementById("profileMessage").textContent = "Display name saved."; await loadProfile();
+  } catch (e) { document.getElementById("profileMessage").textContent = e.message; }
+}
+async function loadLeaderboard() {
+  const el = document.getElementById("leaderboardContent"); el.textContent = "Loading leaderboard...";
+  try {
+    const data = await fetch("/api/leaderboard").then(r => r.json());
+    if (!data.players?.length) { el.textContent = "No rated players yet. Play a Quick Match to get started!"; return; }
+    el.innerHTML = '<table class="data-table"><thead><tr><th>#</th><th>Player</th><th>ELO</th><th>W-L-D</th></tr></thead><tbody>' + data.players.map((p,i) => '<tr><td>'+(i+1)+'</td><td>'+escapeHtml(p.username)+'</td><td>'+p.elo+'</td><td>'+p.wins+'-'+p.losses+'-'+p.draws+'</td></tr>').join('') + '</tbody></table>';
+  } catch { el.textContent = "Could not load leaderboard."; }
+}
+function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+async function loadAdmin() {
+  if (!isOwner) return;
+  const playersEl = document.getElementById("adminPlayers"), reportsEl = document.getElementById("adminReports");
+  playersEl.textContent = "Loading players..."; reportsEl.textContent = "Loading reports...";
+  try {
+    const [players, reports] = await Promise.all([apiRequest("/api/admin/players"), apiRequest("/api/admin/reports")]);
+    playersEl.innerHTML = '<table class="data-table"><thead><tr><th>Player</th><th>ELO</th><th>Status</th><th>Action</th></tr></thead><tbody>' + players.players.map(p => '<tr><td>'+escapeHtml(p.username)+'</td><td>'+p.elo+'</td><td>'+(p.banned?'Banned':'Active')+'</td><td><button class="'+(p.banned?'secondary':'danger')+'" data-uid="'+escapeHtml(p.uid)+'" data-action="'+(p.banned?'unban':'ban')+'">'+(p.banned?'Unban':'Ban')+'</button></td></tr>').join('') + '</tbody></table>';
+    playersEl.querySelectorAll('button[data-uid]').forEach(button => button.addEventListener('click', () => moderatePlayer(button.dataset.uid, button.dataset.action)));
+    reportsEl.innerHTML = reports.reports.length ? reports.reports.map(r => '<div style="padding:10px 0;border-bottom:1px solid #39434a"><b>'+escapeHtml(r.reporterName)+'</b> reported <b>'+escapeHtml(r.targetName)+'</b><p>'+escapeHtml(r.reason)+'</p><small>'+escapeHtml(r.status)+'</small>'+(r.status==='open'?' <button class="secondary" data-report="'+escapeHtml(r.id)+'">Resolve</button>':'')+'</div>').join('') : 'No reports.';
+    reportsEl.querySelectorAll('button[data-report]').forEach(button => button.addEventListener('click', () => resolveReport(button.dataset.report)));
+  } catch (e) { playersEl.textContent = e.message; reportsEl.textContent = e.message; }
+}
+async function moderatePlayer(uid, action) {
+  if (!confirm((action === 'ban' ? 'Ban' : 'Unban') + ' this player?')) return;
+  try { await apiRequest('/api/admin/moderate', { method: 'POST', body: JSON.stringify({ uid, action }) }); await loadAdmin(); }
+  catch (e) { alert(e.message); }
+}
+async function resolveReport(id) {
+  try { await apiRequest('/api/admin/reports/' + encodeURIComponent(id) + '/resolve', { method: 'POST' }); await loadAdmin(); }
+  catch (e) { alert(e.message); }
+}
+
+auth.onAuthStateChanged(async user => {
+  currentUser = user;
+  const signIn = document.getElementById("signInButton");
+  const mini = document.getElementById("playerMini");
+  if (!user) {
+    if (socket) { socket.disconnect(); socket = null; }
+    signIn.classList.remove("hidden"); mini.textContent = "Not signed in";
+    document.getElementById("connection").textContent = "Offline";
+    document.getElementById("adminNav").classList.add("hidden");
+    currentPlayer = null; isOwner = false;
+    return;
+  }
+  signIn.classList.add("hidden"); mini.textContent = user.displayName || user.email || "Signed in";
+  try {
+    const token = await user.getIdToken(true);
+    socket = io({ auth: { token } }); attachSocketListeners();
+    await loadProfile();
+  } catch (e) { document.getElementById("profileMessage").textContent = e.message; }
+});
+
+applyTheme();
+applyPieces();
+showPage("home");
+</script>
+
+</body>
+</html>

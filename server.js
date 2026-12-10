@@ -1,184 +1,244 @@
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const { Chess } = require('chess.js');
+const admin = require('firebase-admin');
 
-const express = require("express");
-const http = require("http");
-const { Server } = require("socket.io");
-const { Chess } = require("chess.js");
+const required = ['FIREBASE_PROJECT_ID', 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRIVATE_KEY'];
+const missing = required.filter(key => !process.env[key]);
+if (missing.length) {
+  console.error('Missing Render environment variables:', missing.join(', '));
+  process.exit(1);
+}
 
+admin.initializeApp({
+  credential: admin.credential.cert({
+    projectId: process.env.FIREBASE_PROJECT_ID,
+    clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+    privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n')
+  })
+});
+const db = admin.firestore();
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, { cors: { origin: true, credentials: true } });
+const PORT = process.env.PORT || 3000;
+const OWNER_UID = process.env.OWNER_UID || '';
 
-app.use(express.static("public"));
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '30kb' }));
+app.use(express.static('public'));
 
 const games = new Map();
 const invitations = new Map();
 let waitingPlayer = null;
 
-function sendState(room) {
-  const game = games.get(room);
-  if (!game) return;
-
-  io.to(room).emit("gameState", {
-    fen: game.chess.fen(),
-    history: game.chess.history(),
-    turn: game.chess.turn(),
-    status: game.chess.game_over()
-      ? game.chess.in_checkmate()
-        ? "Checkmate"
-        : "Draw"
-      : game.chess.in_check()
-        ? "Check!"
-        : "Game in progress"
-  });
+async function verifyToken(token) {
+  if (!token || typeof token !== 'string') throw new Error('Please sign in with Google first.');
+  return admin.auth().verifyIdToken(token);
+}
+async function requireAuth(req, res, next) {
+  try {
+    req.user = await verifyToken((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+    const snap = await db.collection('players').doc(req.user.uid).get();
+    if (snap.exists && snap.data().banned) return res.status(403).json({ error: 'This account is unavailable.' });
+    next();
+  } catch (error) {
+    res.status(401).json({ error: error.message || 'Sign in required.' });
+  }
+}
+function requireOwner(req, res, next) {
+  if (!OWNER_UID || req.user.uid !== OWNER_UID) return res.status(403).json({ error: 'Owner access only.' });
+  next();
+}
+function publicPlayer(uid, data) {
+  return {
+    uid,
+    username: data.username || 'Player',
+    photoURL: data.photoURL || '',
+    elo: Number.isFinite(data.elo) ? data.elo : 1000,
+    wins: data.wins || 0,
+    losses: data.losses || 0,
+    draws: data.draws || 0,
+    games: data.games || 0
+  };
+}
+async function ensurePlayer(decoded) {
+  const ref = db.collection('players').doc(decoded.uid);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    const profile = {
+      username: ('Player-' + decoded.uid.slice(0, 6)).slice(0, 24),
+      photoURL: decoded.picture || '', elo: 1000, wins: 0, losses: 0,
+      draws: 0, games: 0, banned: false,
+      createdAt: admin.firestore.FieldValue.serverTimestamp()
+    };
+    await ref.set(profile);
+    return profile;
+  }
+  const data = snap.data();
+  if (data.banned) throw new Error('This account is unavailable.');
+  return data;
 }
 
-function startGame(white, black, room) {
+app.get('/api/me', requireAuth, async (req, res) => {
+  try {
+    const data = await ensurePlayer(req.user);
+    res.json({ player: publicPlayer(req.user.uid, data), isOwner: !!OWNER_UID && req.user.uid === OWNER_UID });
+  } catch (e) { res.status(403).json({ error: e.message }); }
+});
+
+app.get('/api/leaderboard', async (_req, res) => {
+  try {
+    const snap = await db.collection('players').orderBy('elo', 'desc').limit(100).get();
+    const players = snap.docs.filter(d => !d.data().banned).map(d => publicPlayer(d.id, d.data()));
+    res.json({ players });
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Could not load leaderboard.' }); }
+});
+
+app.post('/api/profile/name', requireAuth, async (req, res) => {
+  const username = String(req.body.username || '').trim();
+  if (!/^[A-Za-z0-9 _-]{3,24}$/.test(username)) return res.status(400).json({ error: 'Use 3–24 letters, numbers, spaces, underscores, or hyphens.' });
+  try {
+    await db.collection('players').doc(req.user.uid).update({ username });
+    res.json({ ok: true, username });
+  } catch (e) { res.status(500).json({ error: 'Could not update your name.' }); }
+});
+
+app.post('/api/report', requireAuth, async (req, res) => {
+  const targetUid = String(req.body.uid || '');
+  const reason = String(req.body.reason || '').trim().slice(0, 300);
+  if (!targetUid || targetUid === req.user.uid || reason.length < 5) return res.status(400).json({ error: 'Choose another player and provide a reason of at least 5 characters.' });
+  try {
+    const target = await db.collection('players').doc(targetUid).get();
+    if (!target.exists || target.data().banned) return res.status(404).json({ error: 'Player not found.' });
+    await db.collection('reports').add({ reporterUid: req.user.uid, reporterName: (await ensurePlayer(req.user)).username, targetUid, targetName: target.data().username || 'Player', reason, status: 'open', createdAt: admin.firestore.FieldValue.serverTimestamp() });
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: 'Could not submit report.' }); }
+});
+
+app.get('/api/admin/players', requireAuth, requireOwner, async (_req, res) => {
+  const snap = await db.collection('players').orderBy('createdAt', 'desc').limit(200).get();
+  res.json({ players: snap.docs.map(d => ({ ...publicPlayer(d.id, d.data()), banned: !!d.data().banned })) });
+});
+app.get('/api/admin/reports', requireAuth, requireOwner, async (_req, res) => {
+  const snap = await db.collection('reports').orderBy('createdAt', 'desc').limit(100).get();
+  res.json({ reports: snap.docs.map(d => ({ id: d.id, ...d.data(), createdAt: d.data().createdAt?.toDate?.().toISOString() || null })) });
+});
+app.post('/api/admin/moderate', requireAuth, requireOwner, async (req, res) => {
+  const uid = String(req.body.uid || '');
+  const action = String(req.body.action || '');
+  if (!uid || uid === OWNER_UID || !['ban', 'unban'].includes(action)) return res.status(400).json({ error: 'Invalid moderation action.' });
+  const ref = db.collection('players').doc(uid);
+  const target = await ref.get();
+  if (!target.exists) return res.status(404).json({ error: 'Player not found.' });
+  await ref.update({ banned: action === 'ban' });
+  await db.collection('moderationLogs').add({ adminUid: req.user.uid, targetUid: uid, action, details: String(req.body.details || '').slice(0, 300), createdAt: admin.firestore.FieldValue.serverTimestamp() });
+  if (action === 'ban') for (const [id, socket] of io.sockets.sockets) if (socket.data.uid === uid) socket.disconnect(true);
+  res.json({ ok: true });
+});
+app.post('/api/admin/reports/:id/resolve', requireAuth, requireOwner, async (req, res) => {
+  const ref = db.collection('reports').doc(String(req.params.id));
+  if (!(await ref.get()).exists) return res.status(404).json({ error: 'Report not found.' });
+  await ref.update({ status: 'resolved', resolvedAt: admin.firestore.FieldValue.serverTimestamp() });
+  res.json({ ok: true });
+});
+app.get('/api/admin/logs', requireAuth, requireOwner, async (_req, res) => {
+  const snap = await db.collection('moderationLogs').orderBy('createdAt', 'desc').limit(100).get();
+  res.json({ logs: snap.docs.map(d => ({ id: d.id, ...d.data(), createdAt: d.data().createdAt?.toDate?.().toISOString() || null })) });
+});
+
+io.use(async (socket, next) => {
+  try {
+    const decoded = await verifyToken(socket.handshake.auth?.token);
+    const profile = await ensurePlayer(decoded);
+    socket.data.uid = decoded.uid;
+    socket.data.username = profile.username || 'Player';
+    next();
+  } catch (e) { next(new Error(e.message || 'Authentication failed.')); }
+});
+
+function sendState(room) {
+  const g = games.get(room); if (!g) return;
+  io.to(room).emit('gameState', {
+    fen: g.chess.fen(), history: g.chess.history(), turn: g.chess.turn(),
+    status: g.chess.game_over() ? (g.chess.in_checkmate() ? 'Checkmate' : 'Draw') : g.chess.in_check() ? 'Check!' : 'Game in progress'
+  });
+  if (g.chess.game_over() && !g.finished && g.rated) finishGame(room).catch(console.error);
+}
+async function finishGame(room) {
+  const g = games.get(room); if (!g || g.finished || !g.rated) return;
+  g.finished = true;
+  const whiteWon = g.chess.in_checkmate() && g.chess.turn() === 'b';
+  const blackWon = g.chess.in_checkmate() && g.chess.turn() === 'w';
+  const result = whiteWon ? 'white' : blackWon ? 'black' : 'draw';
+  const whiteRef = db.collection('players').doc(g.players.w.uid);
+  const blackRef = db.collection('players').doc(g.players.b.uid);
+  try {
+    const outcome = await db.runTransaction(async tx => {
+      const [ws, bs] = await Promise.all([tx.get(whiteRef), tx.get(blackRef)]);
+      if (!ws.exists || !bs.exists || ws.data().banned || bs.data().banned) throw new Error('Player profile unavailable.');
+      const w = ws.data(), b = bs.data();
+      const expectedW = 1 / (1 + Math.pow(10, ((b.elo || 1000) - (w.elo || 1000)) / 400));
+      const expectedB = 1 - expectedW;
+      const scoreW = result === 'white' ? 1 : result === 'black' ? 0 : 0.5;
+      const deltaW = Math.round(32 * (scoreW - expectedW));
+      const deltaB = Math.round(32 * ((1 - scoreW) - expectedB));
+      tx.update(whiteRef, { elo: (w.elo || 1000) + deltaW, wins: (w.wins || 0) + (result === 'white' ? 1 : 0), losses: (w.losses || 0) + (result === 'black' ? 1 : 0), draws: (w.draws || 0) + (result === 'draw' ? 1 : 0), games: (w.games || 0) + 1 });
+      tx.update(blackRef, { elo: (b.elo || 1000) + deltaB, wins: (b.wins || 0) + (result === 'black' ? 1 : 0), losses: (b.losses || 0) + (result === 'white' ? 1 : 0), draws: (b.draws || 0) + (result === 'draw' ? 1 : 0), games: (b.games || 0) + 1 });
+      const resultRef = db.collection('gameResults').doc();
+      tx.set(resultRef, { whiteUid: g.players.w.uid, blackUid: g.players.b.uid, result, whiteEloChange: deltaW, blackEloChange: deltaB, createdAt: admin.firestore.FieldValue.serverTimestamp() });
+      return { deltaW, deltaB, whiteElo: (w.elo || 1000) + deltaW, blackElo: (b.elo || 1000) + deltaB };
+    });
+    io.to(room).emit('gameOver', { result, ...outcome });
+  } catch (e) { g.finished = false; console.error('Rating update failed:', e); }
+}
+function startGame(whiteSocketId, blackSocketId, room, rated) {
   const chess = new Chess();
-
-  const game = {
-    chess,
-    players: { w: white, b: black },
-    room
-  };
-
-  games.set(room, game);
-
-  const whiteSocket = io.sockets.sockets.get(white);
-  const blackSocket = io.sockets.sockets.get(black);
-
-  if (!whiteSocket || !blackSocket) return;
-
-  whiteSocket.join(room);
-  blackSocket.join(room);
-
-  whiteSocket.emit("gameStarted", {
-    room,
-    color: "w",
-    opponent: "Opponent"
-  });
-
-  blackSocket.emit("gameStarted", {
-    room,
-    color: "b",
-    opponent: "Opponent"
-  });
-
+  const white = io.sockets.sockets.get(whiteSocketId), black = io.sockets.sockets.get(blackSocketId);
+  if (!white || !black) return;
+  const g = { chess, rated: !!rated, finished: false, players: {
+    w: { uid: white.data.uid, username: white.data.username, socketId: whiteSocketId },
+    b: { uid: black.data.uid, username: black.data.username, socketId: blackSocketId }
+  }};
+  games.set(room, g); white.join(room); black.join(room);
+  white.emit('gameStarted', { room, color: 'w', opponent: black.data.username, players: { w: white.data.username, b: black.data.username }, rated: !!rated });
+  black.emit('gameStarted', { room, color: 'b', opponent: white.data.username, players: { w: white.data.username, b: black.data.username }, rated: !!rated });
   sendState(room);
 }
 
-io.on("connection", socket => {
-  socket.emit("connected", {
-    message: "Connected to Chess Arena"
-  });
-
-  socket.on("quickMatch", () => {
+io.on('connection', socket => {
+  socket.emit('connected', { message: 'Connected to Chess Arena', username: socket.data.username });
+  socket.on('quickMatch', () => {
     if (waitingPlayer === socket.id) return;
-
-    if (waitingPlayer &&
-        io.sockets.sockets.has(waitingPlayer)) {
-
-      const opponent = waitingPlayer;
-      waitingPlayer = null;
-
-      startGame(
-        opponent,
-        socket.id,
-        "game-" + socket.id
-      );
-
-    } else {
-      waitingPlayer = socket.id;
-      socket.emit("searching");
-    }
+    if (waitingPlayer && io.sockets.sockets.has(waitingPlayer)) {
+      const opponent = waitingPlayer; waitingPlayer = null;
+      startGame(opponent, socket.id, 'rated-' + socket.id, true);
+    } else { waitingPlayer = socket.id; socket.emit('searching'); }
   });
-
-  socket.on("cancelMatch", () => {
-    if (waitingPlayer === socket.id) {
-      waitingPlayer = null;
-    }
+  socket.on('cancelMatch', () => { if (waitingPlayer === socket.id) waitingPlayer = null; });
+  socket.on('createPrivate', () => {
+    const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+    invitations.set(code, socket.id); socket.emit('privateCreated', { code });
   });
-
-  socket.on("createPrivate", () => {
-    const code = Math.random()
-      .toString(36)
-      .substring(2, 8)
-      .toUpperCase();
-
-    invitations.set(code, socket.id);
-
-    socket.emit("privateCreated", { code });
+  socket.on('joinPrivate', ({ code } = {}) => {
+    if (typeof code !== 'string') return;
+    code = code.trim().toUpperCase(); const host = invitations.get(code);
+    if (!host || host === socket.id || !io.sockets.sockets.has(host)) { socket.emit('errorMessage', 'Invalid or expired invitation.'); return; }
+    invitations.delete(code); startGame(host, socket.id, 'private-' + code, false);
   });
-
-  socket.on("joinPrivate", ({ code } = {}) => {
-    if (typeof code !== "string") return;
-
-    code = code.trim().toUpperCase();
-
-    const host = invitations.get(code);
-
-    if (!host || host === socket.id ||
-        !io.sockets.sockets.has(host)) {
-      socket.emit("errorMessage", "Invalid or expired invitation.");
-      return;
-    }
-
-    invitations.delete(code);
-
-    startGame(host, socket.id, "private-" + code);
+  socket.on('makeMove', ({ room, from, to, promotion } = {}) => {
+    const g = games.get(room); if (!g || g.finished) return;
+    const color = g.players.w.socketId === socket.id ? 'w' : g.players.b.socketId === socket.id ? 'b' : null;
+    if (!color || g.chess.turn() !== color || g.chess.game_over()) return;
+    try { const move = g.chess.move({ from, to, promotion: promotion || 'q' }); if (!move) return; sendState(room); }
+    catch { socket.emit('errorMessage', 'Illegal move.'); }
   });
-
-  socket.on("makeMove", ({ room, from, to, promotion } = {}) => {
-    const game = games.get(room);
-    if (!game) return;
-
-    const color = game.players.w === socket.id
-      ? "w"
-      : game.players.b === socket.id
-        ? "b"
-        : null;
-
-    if (!color || game.chess.turn() !== color ||
-        game.chess.game_over()) return;
-
-    // Validate move using the authoritative chess engine.
-    try {
-      const move = game.chess.move({
-        from,
-        to,
-        promotion: promotion || "q"
-      });
-
-      if (!move) return;
-
-      sendState(room);
-    } catch {
-      socket.emit("errorMessage", "Illegal move.");
-    }
-  });
-
-  socket.on("disconnect", () => {
-    if (waitingPlayer === socket.id) {
-      waitingPlayer = null;
-    }
-
-    for (const [code, host] of invitations) {
-      if (host === socket.id) {
-        invitations.delete(code);
-      }
-    }
-
-    for (const [room, game] of games) {
-      if (game.players.w === socket.id ||
-          game.players.b === socket.id) {
-
-        socket.to(room).emit("opponentDisconnected");
-      }
-    }
+  socket.on('disconnect', () => {
+    if (waitingPlayer === socket.id) waitingPlayer = null;
+    for (const [code, host] of invitations) if (host === socket.id) invitations.delete(code);
+    for (const [room, g] of games) if (g.players.w.socketId === socket.id || g.players.b.socketId === socket.id) socket.to(room).emit('opponentDisconnected');
   });
 });
 
-const PORT = process.env.PORT || 3000;
-
-server.listen(PORT, () => {
-  console.log(`Chess Arena running at http://localhost:${PORT}`);
-});
+server.listen(PORT, () => console.log(`Chess Arena running on port ${PORT}`));

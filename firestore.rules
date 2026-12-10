@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All player data, ratings, reports, and moderation actions are written
+    // through the trusted Render server using the Firebase Admin SDK.
+    // The browser does not get direct Firestore access.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
