@@ -23,12 +23,13 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: true, credentials: true } });
 const PORT = process.env.PORT || 3000;
-const OWNER_UID = process.env.OWNER_UID || '';
-
+const OWNER_UIDS = (process.env.OWNER_UIDS || '')
+  .split(',')
+  .map(uid => uid.trim())
+  .filter(Boolean);
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '30kb' }));
 app.use(express.static('public'));
-
 const games = new Map();
 const invitations = new Map();
 let waitingPlayer = null;
@@ -49,7 +50,7 @@ async function requireAuth(req, res, next) {
   }
 }
 function requireOwner(req, res, next) {
-  if (!OWNER_UID || req.user.uid !== OWNER_UID) return res.status(403).json({ error: 'Owner access only.' });
+  if (!OWNER_UIDS.includes(req.user.uid)) return res.status(403).json({ error: 'Owner access only.' });
   next();
 }
 function publicPlayer(uid, data) {
@@ -82,14 +83,17 @@ async function ensurePlayer(decoded) {
   if (data.banned) throw new Error('This account is unavailable.');
   return data;
 }
-
 app.get('/api/me', requireAuth, async (req, res) => {
   try {
     const data = await ensurePlayer(req.user);
-    res.json({ player: publicPlayer(req.user.uid, data), isOwner: !!OWNER_UID && req.user.uid === OWNER_UID });
-  } catch (e) { res.status(403).json({ error: e.message }); }
+    res.json({
+      player: publicPlayer(req.user.uid, data),
+      isOwner: OWNER_UIDS.includes(req.user.uid)
+    });
+  } catch (e) {
+    res.status(403).json({ error: e.message });
+  }
 });
-
 app.get('/api/leaderboard', async (_req, res) => {
   try {
     const snap = await db.collection('players').orderBy('elo', 'desc').limit(100).get();
