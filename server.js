@@ -94,6 +94,80 @@ app.get('/api/me', requireAuth, async (req, res) => {
     res.status(403).json({ error: e.message });
   }
 });
+
+function friendshipId(a,b) { return [a,b].sort().join('_'); }
+app.get('/api/players/search', requireAuth, async (req,res) => {
+  const q=String(req.query.q||'').trim();
+  if(q.length<2 || q.length>24) return res.json({players:[]});
+  try {
+    const snap=await db.collection('players').orderBy('username').startAt(q).endAt(q+'\\uf8ff').limit(12).get();
+    res.json({players:snap.docs.filter(d=>d.id!==req.user.uid&&!d.data().banned).map(d=>({uid:d.id,username:d.data().username||'Player',elo:d.data().elo||1000}))});
+  } catch(e) { console.error(e); res.status(500).json({error:'Could not search players.'}); }
+});
+app.get('/api/friends', requireAuth, async (req,res) => {
+  try {
+    const [friends,incoming,outgoing]=await Promise.all([
+      db.collection('friendships').where('members','array-contains',req.user.uid).get(),
+      db.collection('friendRequests').where('toUid','==',req.user.uid).where('status','==','pending').get(),
+      db.collection('friendRequests').where('fromUid','==',req.user.uid).where('status','==','pending').get()
+    ]);
+    const friendUids=friends.docs.map(d=>d.data().members.find(uid=>uid!==req.user.uid)).filter(Boolean);
+    const all=[...new Set([...friendUids,...incoming.docs.map(d=>d.data().fromUid),...outgoing.docs.map(d=>d.data().toUid)])];
+    const docs=await Promise.all(all.map(uid=>db.collection('players').doc(uid).get()));
+    const profiles=Object.fromEntries(docs.filter(d=>d.exists).map(d=>[d.id,{uid:d.id,username:d.data().username||'Player',elo:d.data().elo||1000}]));
+    res.json({
+      friends:friendUids.map(uid=>profiles[uid]).filter(Boolean),
+      incoming:incoming.docs.map(d=>({id:d.id,player:profiles[d.data().fromUid]})).filter(x=>x.player),
+      outgoing:outgoing.docs.map(d=>({id:d.id,player:profiles[d.data().toUid]})).filter(x=>x.player)
+    });
+  } catch(e) { console.error(e); res.status(500).json({error:'Could not load friends.'}); }
+});
+app.post('/api/friends/request', requireAuth, async (req,res) => {
+  const toUid=String(req.body.uid||'');
+  if(!toUid||toUid===req.user.uid) return res.status(400).json({error:'Choose another player.'});
+  try {
+    const [target,existing]=await Promise.all([
+      db.collection('players').doc(toUid).get(),
+      db.collection('friendships').doc(friendshipId(req.user.uid,toUid)).get()
+    ]);
+    if(!target.exists||target.data().banned) return res.status(404).json({error:'Player not found.'});
+    if(existing.exists) return res.status(409).json({error:'You are already friends.'});
+    const ref=db.collection('friendRequests').doc(req.user.uid+'_'+toUid);
+    const reverse=db.collection('friendRequests').doc(toUid+'_'+req.user.uid);
+    const reverseSnap=await reverse.get();
+    if(reverseSnap.exists&&reverseSnap.data().status==='pending') return res.status(409).json({error:'This player has already requested to be your friend. Accept their request below.'});
+    await ref.set({fromUid:req.user.uid,toUid,status:'pending',createdAt:admin.firestore.FieldValue.serverTimestamp()});
+    res.json({ok:true});
+  } catch(e) { console.error(e); res.status(500).json({error:'Could not send friend request.'}); }
+});
+app.post('/api/friends/accept', requireAuth, async (req,res) => {
+  const fromUid=String(req.body.uid||'');
+  const requestRef=db.collection('friendRequests').doc(fromUid+'_'+req.user.uid);
+  try {
+    await db.runTransaction(async tx=>{
+      const request=await tx.get(requestRef);
+      if(!request.exists||request.data().toUid!==req.user.uid||request.data().status!=='pending') throw new Error('Friend request is no longer available.');
+      tx.update(requestRef,{status:'accepted',respondedAt:admin.firestore.FieldValue.serverTimestamp()});
+      tx.set(db.collection('friendships').doc(friendshipId(req.user.uid,fromUid)),{members:[req.user.uid,fromUid],createdAt:admin.firestore.FieldValue.serverTimestamp()});
+    });
+    res.json({ok:true});
+  } catch(e) { res.status(400).json({error:e.message||'Could not accept request.'}); }
+});
+app.post('/api/friends/decline', requireAuth, async (req,res) => {
+  const fromUid=String(req.body.uid||'');
+  const ref=db.collection('friendRequests').doc(fromUid+'_'+req.user.uid);
+  const snap=await ref.get();
+  if(!snap.exists||snap.data().toUid!==req.user.uid||snap.data().status!=='pending') return res.status(404).json({error:'Friend request not found.'});
+  await ref.update({status:'declined',respondedAt:admin.firestore.FieldValue.serverTimestamp()});
+  res.json({ok:true});
+});
+app.post('/api/friends/remove', requireAuth, async (req,res) => {
+  const uid=String(req.body.uid||'');
+  if(!uid||uid===req.user.uid) return res.status(400).json({error:'Invalid friend.'});
+  await db.collection('friendships').doc(friendshipId(req.user.uid,uid)).delete();
+  res.json({ok:true});
+});
+
 app.get('/api/leaderboard', async (_req, res) => {
   try {
     const snap = await db.collection('players').orderBy('elo', 'desc').limit(100).get();
