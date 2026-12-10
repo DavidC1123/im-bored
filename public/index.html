@@ -100,6 +100,14 @@ button:disabled {opacity:.5;cursor:not-allowed}
   letter-spacing:1px;
   text-align:center;
 }
+.version-label strong,.version-label span {display:block}
+.version-label span {
+  margin-top:5px;
+  color:#aab3ba;
+  font-size:10px;
+  letter-spacing:0;
+  line-height:1.4;
+}
 
 .nav-label {
   color:var(--muted);
@@ -384,6 +392,7 @@ footer {
   <button class="nav active" onclick="showPage('home')">⌂ Home</button>
   <button class="nav" onclick="showPage('play')">♟ Play Chess</button>
   <a class="nav" href="/puzzles.html" style="display:block;text-decoration:none">🧩 Puzzles</a>
+  <a class="nav" href="/journal.html" style="display:block;text-decoration:none">📖 Chess Journal</a>
   <button class="nav" onclick="startBot()">🤖 Play a Bot</button>
   <button class="nav" onclick="showPage('online')">🌐 Online Play</button>
 
@@ -392,7 +401,7 @@ footer {
   <button class="nav" onclick="showPage('profile');loadProfile();">👤 Profile</button>
   <button class="nav" onclick="showPage('leaderboard');loadLeaderboard();">🏆 Leaderboard</button>
   <button id="adminNav" class="nav hidden" onclick="showPage('admin');loadAdmin();">🛡️ Owner Tools</button>
-  <div class="version-label">CHESS ARENA · v3.1.0</div>
+  <div class="version-label"><strong>CHESS ARENA · v3.2.0</strong><span>Chess Journal & Strategy Guide</span></div>
 </aside>
 
 <main class="content">
