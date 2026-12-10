@@ -1214,7 +1214,7 @@ async function analyzeGameReview() {
   status.textContent="Review complete · "+rated+" of "+moves.length+" moves evaluated. Uncached positions are marked Unrated. Evaluations are approximate and use Lichess cloud data.";
   if(currentUser && botGameId) {
     try {
-      await apiRequest("/api/game-reviews",{method:"POST",body:JSON.stringify({matchId:botGameId,opponentElo:botOpponentElo,result:game.in_checkmate()?(game.turn()==="w"?"win":"loss"):"draw",pgn:lastGameReview.result,moves:rows,counts})});
+      await apiRequest("/api/game-reviews",{method:"POST",body:JSON.stringify({matchId:botGameId,opponentElo:botOpponentElo,result:lastGameReview.outcome || (game.in_checkmate()?(game.turn()==="b"?"win":"loss"):"draw"),pgn:lastGameReview.result,moves:rows,counts})});
       status.textContent += " · Saved to your Chess Journal.";
     } catch(e) { status.textContent += " · Could not save review: "+e.message; }
   }
