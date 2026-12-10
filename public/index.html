@@ -91,6 +91,15 @@ button:disabled {opacity:.5;cursor:not-allowed}
   padding:14px;
   height:fit-content;
 }
+.version-label {
+  margin:24px 8px 4px;
+  padding-top:12px;
+  border-top:1px solid #39434a;
+  color:#78858c;
+  font-size:10px;
+  letter-spacing:1px;
+  text-align:center;
+}
 
 .nav-label {
   color:var(--muted);
@@ -383,6 +392,7 @@ footer {
   <button class="nav" onclick="showPage('profile');loadProfile();">👤 Profile</button>
   <button class="nav" onclick="showPage('leaderboard');loadLeaderboard();">🏆 Leaderboard</button>
   <button id="adminNav" class="nav hidden" onclick="showPage('admin');loadAdmin();">🛡️ Owner Tools</button>
+  <div class="version-label">CHESS ARENA · v3.1.0</div>
 </aside>
 
 <main class="content">
