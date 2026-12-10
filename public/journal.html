@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess Journal | Chess Arena</title>
+<style>
+:root{--bg:#171b1f;--panel:#22282d;--text:#f2f4f5;--muted:#aab3ba;--accent:#70a84b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif;line-height:1.65}
+header{background:#20272b;border-bottom:1px solid #394147;padding:16px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-weight:800;font-size:21px}a{color:#b5e58c;text-decoration:none}a:hover{text-decoration:underline}
+main{max-width:1100px;margin:28px auto;padding:0 18px}.intro{margin-bottom:22px}.intro p,.muted{color:var(--muted)}
+.layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start}
+nav,.panel{background:var(--panel);border:1px solid #39434a;border-radius:12px;padding:17px}
+nav{position:sticky;top:15px}nav a{display:block;padding:5px 0;font-size:14px}
+section{scroll-margin-top:18px;margin-bottom:16px}.panel h2{margin:0 0 12px;color:#b5e58c}
+h1{margin-bottom:4px}h3{margin:18px 0 6px}li{margin:5px 0}.tip{border-left:3px solid var(--accent);padding:9px 13px;background:#29332d;border-radius:5px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:8px;border-bottom:1px solid #39434a}
+footer{text-align:center;color:#87949a;padding:24px;font-size:12px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}nav{position:static}nav div{columns:2}}
+</style>
+</head>
+<body>
+<header><div class="brand">♞ CHESS ARENA · JOURNAL</div><a href="/">← Back to Chess Arena</a></header>
+<main>
+<div class="intro"><h1>The Chess Journal</h1><p>A practical guide to the rules, ideas, tactics, and strategies of chess. Use the contents to jump to a topic.</p></div>
+<div class="layout">
+<nav><strong>CONTENTS</strong><div>
+<a href="#basics">1. The basics</a><a href="#pieces">2. How pieces move</a><a href="#special">3. Special rules</a><a href="#check">4. Check and game endings</a><a href="#draws">5. Draws</a><a href="#notation">6. Notation</a><a href="#principles">7. Opening principles</a><a href="#tactics">8. Tactical patterns</a><a href="#strategy">9. Positional strategy</a><a href="#endgames">10. Endgames</a><a href="#thinking">11. Thinking process</a><a href="#mistakes">12. Common mistakes</a><a href="#glossary">13. Glossary</a>
+</div></nav>
+<div>
+<section id="basics" class="panel"><h2>1. The basics</h2>
+<ul><li>Chess is played by two sides: White and Black. White makes the first move; players then alternate.</li><li>The board has 64 squares in an 8×8 grid. Set it so each player has a light square at their bottom-right corner.</li><li>Each side starts with 16 pieces: one king, one queen, two rooks, two bishops, two knights, and eight pawns.</li><li>The goal is to checkmate the opponent's king. You do not actually capture the king.</li><li>A move is legal only if it follows the piece's movement rules and does not leave your own king in check.</li></ul>
+</section>
+<section id="pieces" class="panel"><h2>2. How the pieces move</h2>
+<table><tr><th>Piece</th><th>Movement</th><th>Useful note</th></tr>
+<tr><td>King</td><td>One square in any direction.</td><td>Cannot move onto an attacked square.</td></tr>
+<tr><td>Queen</td><td>Any number of squares horizontally, vertically, or diagonally.</td><td>Most mobile piece; usually worth protecting.</td></tr>
+<tr><td>Rook</td><td>Any number horizontally or vertically.</td><td>Strong on open files and the seventh rank.</td></tr>
+<tr><td>Bishop</td><td>Any number diagonally.</td><td>Each bishop stays on its starting square color.</td></tr>
+<tr><td>Knight</td><td>An L-shape: two squares one way and one perpendicular.</td><td>Can jump over pieces.</td></tr>
+<tr><td>Pawn</td><td>Moves one square forward; from its starting square it may move two if clear. Captures one square diagonally forward.</td><td>Cannot move backward. Promotion happens on the last rank.</td></tr></table>
+<p>Sliding pieces (queen, rook, bishop) cannot jump over pieces. A piece captures by moving onto an opponent's occupied square.</p>
+</section>
+<section id="special" class="panel"><h2>3. Special rules</h2>
+<h3>Castling</h3><p>A king moves two squares toward a rook, and that rook moves to the square next to the king. Castling is allowed only if neither piece has moved before, the squares between them are empty, the king is not currently in check, and the king does not cross or land on an attacked square. You cannot castle out of, through, or into check.</p>
+<h3>En passant</h3><p>If a pawn advances two squares from its starting square and lands beside an opposing pawn, that opposing pawn may capture it as though it had moved only one square. This capture is available only on the immediately following move.</p>
+<h3>Promotion</h3><p>When a pawn reaches the farthest rank, it must be promoted to a queen, rook, bishop, or knight of its color. It does not have to be a piece that was previously captured. A queen is common, but a knight or another piece can sometimes be better.</p>
+</section>
+<section id="check" class="panel"><h2>4. Check and game endings</h2>
+<ul><li><b>Check:</b> the king is attacked. The player must get out of check by moving the king, capturing the checking piece, or blocking the attack when possible.</li><li><b>Checkmate:</b> the king is in check and no legal move can remove the check. The game ends immediately.</li><li><b>Stalemate:</b> the player to move is not in check but has no legal move. The game is a draw.</li><li><b>Resignation:</b> a player concedes the game.</li><li><b>Time:</b> in a timed game, a player who runs out of time normally loses, subject to the rules about whether the opponent has sufficient mating material.</li></ul>
+</section>
+<section id="draws" class="panel"><h2>5. Draws</h2>
+<ul><li><b>Agreement:</b> both players agree to a draw.</li><li><b>Threefold repetition:</b> the same position occurs three times; a player may claim a draw under the rules.</li><li><b>Fifty-move rule:</b> 50 moves by each player pass without a pawn move or capture; a player may claim a draw.</li><li><b>Dead position:</b> no possible sequence of legal moves can produce checkmate.</li><li><b>Automatic draws:</b> over-the-board rules also include fivefold repetition and the 75-move rule, with checkmate on the final move taking precedence.</li></ul>
+</section>
+<section id="notation" class="panel"><h2>6. Chess notation</h2>
+<p>Algebraic notation names each square by a file (a–h) and rank (1–8). Examples:</p>
+<ul><li><b>e4</b> — a pawn moves to e4.</li><li><b>Nf3</b> — a knight moves to f3.</li><li><b>Bxe6</b> — a bishop captures on e6.</li><li><b>O-O</b> — kingside castling; <b>O-O-O</b> — queenside castling.</li><li><b>+</b> means check; <b>#</b> means checkmate; <b>=Q</b> means promotion to a queen.</li></ul>
+</section>
+<section id="principles" class="panel"><h2>7. Opening principles</h2>
+<ul><li>Fight for the center, especially the e4, d4, e5, and d5 squares.</li><li>Develop knights and bishops toward useful squares instead of moving the same piece repeatedly without a reason.</li><li>Castle to help protect your king and connect your rooks.</li><li>Do not bring your queen out too early if it can be chased while your opponent develops.</li><li>Connect your rooks and avoid unnecessary pawn moves that weaken your king.</li><li>Opening principles are guidelines, not laws. A concrete tactic or forced line can justify breaking one.</li></ul>
+<div class="tip"><b>Simple opening checklist:</b> Am I contesting the center? Are my minor pieces developing? Is my king safe? Am I leaving anything undefended?</div>
+</section>
+<section id="tactics" class="panel"><h2>8. Tactical patterns</h2>
+<h3>Fork</h3><p>One piece attacks two or more enemy pieces at once. Knights are especially good at forks.</p>
+<h3>Pin</h3><p>A piece cannot move safely because doing so would expose a more valuable piece or the king behind it.</p>
+<h3>Skewer</h3><p>A valuable piece is attacked and moves, exposing a less valuable piece behind it.</p>
+<h3>Discovered attack</h3><p>Moving one piece opens a line for another piece to attack.</p>
+<h3>Double check</h3><p>Two pieces give check at once. The king must move.</p>
+<h3>Removing the defender</h3><p>Capture, distract, or drive away a piece that protects an important square or piece.</p>
+<h3>Deflection and decoy</h3><p>Deflection pulls a defender away from its duty. A decoy lures an enemy piece onto a vulnerable square.</p>
+<h3>Back-rank mate</h3><p>A rook or queen checkmates a king trapped behind its own pawns on the back rank.</p>
+<h3>Overloading</h3><p>A defender has too many jobs and cannot meet every threat.</p>
+</section>
+<section id="strategy" class="panel"><h2>9. Positional strategy</h2>
+<ul><li><b>Piece activity:</b> improve pieces so they control useful squares and have room to move.</li><li><b>Pawn structure:</b> notice doubled, isolated, backward, and passed pawns. Each can create weaknesses or opportunities.</li><li><b>Open files:</b> place rooks on files with few or no pawns, especially when they can enter the opponent's position.</li><li><b>Outposts:</b> a protected square in enemy territory, often useful for a knight.</li><li><b>Weak squares:</b> squares that cannot easily be defended by pawns can become long-term targets.</li><li><b>Space:</b> controlling more territory can restrict the opponent, but overextending can create targets.</li><li><b>Good and bad bishops:</b> a bishop blocked by its own pawns may be less active than one with open diagonals.</li><li><b>King safety:</b> watch open lines and weakened pawn cover around either king.</li></ul>
+<div class="tip"><b>Think in plans:</b> identify your least active piece, improve it, and ask which pawn break or open file could help your position.</div>
+</section>
+<section id="endgames" class="panel"><h2>10. Endgames</h2>
+<ul><li>Activate your king. In many endgames the king becomes a strong fighting piece.</li><li>Passed pawns are valuable; support them and calculate whether the opponent can stop promotion.</li><li>Use your rook actively, often behind passed pawns (your own or the opponent's).</li><li>Opposition is a key king-and-pawn concept: the kings face each other with one square between them, and the player not to move may have the advantage of forcing the other king to give way.</li><li>Learn basic checkmates: king and queen versus king, and king and rook versus king.</li><li>Before trading pieces, consider whether the resulting pawn ending is favorable.</li></ul>
+</section>
+<section id="thinking" class="panel"><h2>11. A practical thinking process</h2>
+<ol><li>Check all forcing moves for both sides: checks, captures, and direct threats.</li><li>Ask what your opponent's last move changed or threatened.</li><li>Look for loose or undefended pieces and tactical patterns.</li><li>Generate a few candidate moves, then calculate the opponent's strongest reply.</li><li>Before playing, do a blunder check: does the move leave your king exposed or a piece hanging?</li></ol>
+</section>
+<section id="mistakes" class="panel"><h2>12. Common mistakes to avoid</h2>
+<ul><li>Leaving pieces undefended or overlooking an opponent's threat.</li><li>Making a move before checking every check and capture.</li><li>Moving too many pawns in the opening while pieces remain undeveloped.</li><li>Attacking before enough pieces are ready to join.</li><li>Trading automatically without considering the resulting position.</li><li>Playing quickly in a complicated position. Use your time when the decision matters.</li></ul>
+</section>
+<section id="glossary" class="panel"><h2>13. Glossary</h2>
+<ul><li><b>Material:</b> the pieces and pawns each side has.</li><li><b>Tempo:</b> a move or unit of time; gaining a tempo means making progress while forcing a response.</li><li><b>Initiative:</b> the ability to make threats that keep the opponent responding.</li><li><b>Gambit:</b> an opening idea that offers material for activity or another advantage.</li><li><b>Zwischenzug:</b> an unexpected in-between move inserted before an expected recapture or reply.</li><li><b>Zugzwang:</b> a position where any legal move worsens the player's situation.</li><li><b>Blunder:</b> a serious mistake that loses material or changes the result.</li></ul>
+</section>
+<p class="muted">This journal is a learning guide, not a substitute for the official rules of the event or chess organization you're playing under. Keep studying: positions and exceptions matter.</p>
+</div>
+</div>
+</main>
+<footer>Chess Arena · Journal v1</footer>
+</body>
+</html>
