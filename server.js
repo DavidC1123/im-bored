@@ -99,7 +99,8 @@ app.get('/api/me', requireAuth, async (req, res) => {
 app.get('/api/game-reviews', requireAuth, async (req,res) => {
   try {
     const snap=await db.collection('gameReviews').where('uid','==',req.user.uid).limit(50).get();
-    const reviews=snap.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.().toISOString()||null})).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));\n    res.json({reviews});
+    const reviews=snap.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.().toISOString()||null})).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+    res.json({reviews});
   } catch(e) { console.error(e); res.status(500).json({error:'Could not load game reviews.'}); }
 });
 app.post('/api/game-reviews', requireAuth, async (req,res) => {
