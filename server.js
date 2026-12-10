@@ -95,6 +95,29 @@ app.get('/api/me', requireAuth, async (req, res) => {
   }
 });
 
+
+app.get('/api/game-reviews', requireAuth, async (req,res) => {
+  try {
+    const snap=await db.collection('gameReviews').where('uid','==',req.user.uid).orderBy('createdAt','desc').limit(50).get();
+    res.json({reviews:snap.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.().toISOString()||null}))});
+  } catch(e) { console.error(e); res.status(500).json({error:'Could not load game reviews.'}); }
+});
+app.post('/api/game-reviews', requireAuth, async (req,res) => {
+  const body=req.body||{};
+  const matchId=String(body.matchId||'');
+  const moves=Array.isArray(body.moves)?body.moves.slice(0,300):[];
+  const counts=body.counts&&typeof body.counts==='object'?body.counts:{};
+  const labels=['Best','Excellent','Good','Inaccuracy','Mistake','Blunder','Missed win','Unrated'];
+  if(!/^[A-Za-z0-9_-]{8,100}$/.test(matchId)||!moves.length||moves.some(m=>!m||typeof m.san!=='string'||typeof m.label!=='string'||!labels.includes(m.label))) return res.status(400).json({error:'Invalid game review.'});
+  try {
+    const ref=db.collection('gameReviews').doc(req.user.uid+'_'+matchId);
+    const safeMoves=moves.map(m=>({number:Number(m.number)||1,turn:m.turn==='Black'?'Black':'White',san:String(m.san).slice(0,16),label:m.label,from:String(m.from||'').slice(0,2),to:String(m.to||'').slice(0,2)}));
+    const safeCounts=Object.fromEntries(labels.map(label=>[label,Math.max(0,Math.min(300,Number(counts[label])||0))]));
+    await ref.set({uid:req.user.uid,matchId,opponentElo:Math.max(100,Math.min(3000,Number(body.opponentElo)||1000)),result:['win','loss','draw'].includes(body.result)?body.result:'unknown',pgn:String(body.pgn||'').slice(0,12000),moves:safeMoves,counts:safeCounts,createdAt:admin.firestore.FieldValue.serverTimestamp()},{merge:true});
+    res.json({ok:true,id:ref.id});
+  } catch(e) { console.error(e); res.status(500).json({error:'Could not save game review.'}); }
+});
+
 function friendshipId(a,b) { return [a,b].sort().join('_'); }
 app.get('/api/players/search', requireAuth, async (req,res) => {
   const q=String(req.query.q||'').trim();
