@@ -405,7 +405,7 @@ footer {
   <button class="nav" onclick="showPage('profile');loadProfile();">👤 Profile</button>
   <button class="nav" onclick="showPage('leaderboard');loadLeaderboard();">🏆 Leaderboard</button>
   <button id="adminNav" class="nav hidden" onclick="showPage('admin');loadAdmin();">🛡️ Owner Tools</button>
-  <div class="version-label"><strong>CHESS ARENA · v3.3.0</strong><span>Settings & Cat Coach</span></div>
+  <div class="version-label"><strong>CHESS ARENA · v3.3.1</strong><span>Mischievous Cat Coach</span></div>
 </aside>
 
 <main class="content">
@@ -988,14 +988,29 @@ function coachAfterMove(move) {
   const style = document.getElementById("coachStyle")?.value || "off";
   if (style === "off" || !move) return;
   const cat = style === "cat";
+  const choose = lines => lines[Math.floor(Math.random() * lines.length)];
   let message;
-  if (move.san.includes("#")) message = cat ? "Purr-fect finish! That's checkmate. ♟️" : "Checkmate. You ended the game.";
-  else if (move.san.includes("+")) message = cat ? "Ooh, check! Make your opponent answer that. 😼" : "You gave check. Look for how your opponent can respond.";
-  else if (move.captured) message = cat ? "Crunch! You captured a piece. Just check whether anything of yours is now loose. 🐾" : "You won material. Before celebrating, check whether your moved piece is protected.";
-  else if (move.flags && (move.flags.includes("k") || move.flags.includes("q"))) message = cat ? "A safe little castle. Your king has a cozy hideout now. 🐱" : "Castling improves king safety and brings a rook toward the center.";
-  else if (move.piece === "n" || move.piece === "b") message = cat ? "A little piece development! More pieces in the game means more choices. 😺" : "You developed a minor piece. Try to bring the rest into play too.";
-  else if (move.piece === "p" && ["d4","e4","d5","e5"].includes(move.to)) message = cat ? "Claiming the center. Strategic paws! 🐾" : "Good central influence. Central squares give your pieces more options.";
-  else message = cat ? "Interesting move! Now scan for checks, captures, and threats from both sides. 😼" : "Now check your opponent's threats and look for forcing moves: checks, captures, and attacks.";
+  if (move.san.includes("#")) message = cat
+    ? choose(["Checkmate. How delightfully inevitable. I shall allow you a moment to admire it. 😼","A royal collapse. The king has run out of squares—and excuses. 🐾","Well played. Even I must admit that was rather elegant. The board is mine now."])
+    : "Checkmate. You ended the game.";
+  else if (move.san.includes("+")) message = cat
+    ? choose(["Check. Do try not to look so surprised when the king has to move. 😏","A little royal inconvenience. Your opponent must answer the check first. 🐈","Check! Pressure is a lovely thing. Now calculate their possible escapes."])
+    : "You gave check. Look for how your opponent can respond.";
+  else if (move.captured) message = cat
+    ? choose(["Oh? A piece has wandered into your collection. Check whether the capturer is safe. 🐾","A snack-sized material gain. Now, was that piece defended?","Crunch. Material won—but don't let excitement make you forget your own hanging pieces. 😼"])
+    : "You won material. Before celebrating, check whether your moved piece is protected.";
+  else if (move.flags && (move.flags.includes("k") || move.flags.includes("q"))) message = cat
+    ? choose(["The king retreats to its little fortress. Sensible. I do appreciate sensible. 🐱","Castling. A rare moment of responsible king management. Don't get used to my praise.","A safer king and a rook closer to the action. Acceptable."])
+    : "Castling improves king safety and brings a rook toward the center.";
+  else if (move.piece === "n" || move.piece === "b") message = cat
+    ? choose(["At last, a minor piece leaves the house. Development is such a charming concept.","A knight or bishop joins the party. Perhaps the rest of your army will follow. 😼","Develop your pieces, control useful squares, and make your opponent do the worrying."])
+    : "You developed a minor piece. Try to bring the rest into play too.";
+  else if (move.piece === "p" && ["d4","e4","d5","e5"].includes(move.to)) message = cat
+    ? choose(["The center. The most fashionable place on the board, naturally. 🐾","Claiming central space. I approve—don't let it become overconfidence.","A central pawn move. Now make sure your pieces can use those squares."])
+    : "Good central influence. Central squares give your pieces more options.";
+  else message = cat
+    ? choose(["Intriguing. I shall reserve judgment until I see your next move. 😼","A move has been made. Now inspect checks, captures, and threats before celebrating.","Do you have a plan, or are we simply decorating the board? Look for your opponent's threats.","Calculate the reply. The opponent is allowed to have ideas too, you know. 🐈"])
+    : "Now check your opponent's threats and look for forcing moves: checks, captures, and attacks.";
   updateCoachPanel(message);
 }
 function updateSettingsAccount() {
