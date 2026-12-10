@@ -362,7 +362,7 @@ footer {
 .modal-card {width:min(440px,100%);background:var(--panel);color:var(--text);border:1px solid #56616a;border-radius:14px;padding:24px;box-shadow:0 18px 60px rgba(0,0,0,.45);text-align:center}
 .modal-card h2 {font-size:28px;margin:4px 0 12px}
 
-</style>
+#puzzlesPage .puzzle-grid{display:grid;grid-template-columns:minmax(0,620px) minmax(230px,1fr);gap:18px;margin-top:20px}#puzzlesPage .puzzle-board{width:100%;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);overflow:hidden}#puzzlesPage .square{border:0;border-radius:0;padding:0;display:flex;align-items:center;justify-content:center;position:relative;font-family:"Segoe UI Symbol","DejaVu Sans",serif;font-size:clamp(25px,6vw,65px);line-height:1;cursor:pointer}#puzzlesPage .light{background:var(--light)}#puzzlesPage .dark{background:var(--dark)}#puzzlesPage .selected{background:#e6d34b!important}#puzzlesPage .target:after{content:"";position:absolute;width:24%;height:24%;background:#203b22;opacity:.65;border-radius:50%}#puzzlesPage .capture:after{width:82%;height:82%;background:transparent;border:5px solid #203b22}#puzzlesPage .white-piece{color:#fffdf2;text-shadow:1px 2px 2px #292929}#puzzlesPage .black-piece{color:#242424;text-shadow:1px 1px 1px white}#puzzlesPage .puzzle-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}#puzzlesPage .puzzle-controls button{flex:1}#puzzlesPage .puzzle-status{font-weight:bold;color:#b5e58c;min-height:22px;margin:10px 0}#puzzlesPage .puzzle-stat{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #39434a}#puzzlesPage .puzzle-stat strong{font-size:19px}#puzzlesPage select{width:100%;background:#151b1f;color:white;border:1px solid #48535a;margin:8px 0}#journalPage{line-height:1.65}#journalPage .journal-content{max-width:1100px;margin:20px auto;padding:0 8px}#journalPage .journal-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start}#journalPage nav{position:sticky;top:15px;background:var(--panel);border:1px solid #39434a;border-radius:12px;padding:17px}#journalPage nav a{display:block;padding:5px 0;color:#b5e58c;text-decoration:none}#journalPage section{scroll-margin-top:18px;margin-bottom:16px}#journalPage .tip{border-left:3px solid var(--accent);padding:9px 13px;background:#29332d;border-radius:5px;margin:12px 0}#journalPage table{width:100%;border-collapse:collapse;font-size:14px}#journalPage td,#journalPage th{text-align:left;padding:8px;border-bottom:1px solid #39434a}@media(max-width:760px){#puzzlesPage .puzzle-grid,#journalPage .journal-layout{grid-template-columns:1fr}#journalPage nav{position:static}#journalPage nav div{columns:2}}</style>
 </head>
 
 <body>
@@ -397,8 +397,8 @@ footer {
   <div class="nav-label">MAIN MENU</div>
   <button class="nav active" onclick="showPage('home')">⌂ Home</button>
   <button class="nav" onclick="showPage('play')">♟ Play Chess</button>
-  <a class="nav" href="/puzzles.html" style="display:block;text-decoration:none">🧩 Puzzles</a>
-  <a class="nav" href="/journal.html" style="display:block;text-decoration:none">📖 Chess Journal</a>
+  <button class="nav" onclick="showPage('puzzlesPage');initArenaPuzzles();">🧩 Puzzles</button>
+  <button class="nav" onclick="showPage('journalPage');">📖 Chess Journal</button>
   <button class="nav" onclick="startBot()">🤖 Play a Bot</button>
   <button class="nav" onclick="showPage('online')">🌐 Online Play</button>
   <button class="nav" onclick="showPage('friends');loadFriends();">👥 Friends</button>
@@ -443,10 +443,10 @@ footer {
         <small>Change your chessboard</small>
       </button>
 
-      <a class="action-card" href="/puzzles.html" style="display:block;text-decoration:none">
+      <button class="action-card" onclick="showPage('puzzlesPage');initArenaPuzzles();" style="display:block;width:100%">
         <span>🧩</span> Solve Puzzles
         <small>Practice tactics and improve your calculation</small>
-      </a>
+      </button>
     </div>
   </div>
 
@@ -664,7 +664,112 @@ footer {
   </div>
 </section>
 
-</main>
+<section id="puzzlesPage" class="hidden"><h1>Daily tactics. Sharper chess.</h1>
+  <p class="muted">Solve real chess puzzles from the public Lichess puzzle collection.</p>
+  <div class="puzzle-grid">
+    <section class="panel">
+      <div class="muted" id="puzzle-puzzleMeta">Loading puzzle…</div>
+      <div class="puzzle-status" id="puzzle-status" aria-live="polite">Finding a puzzle for you…</div>
+      <div id="puzzle-board" class="puzzle-board" aria-label="Chess puzzle board"></div>
+      <div class="puzzle-controls">
+        <button class="secondary" id="puzzle-hintBtn" onclick="showArenaHint()" disabled>Hint</button>
+        <button class="secondary" id="puzzle-resetBtn" onclick="retryArenaPuzzle()" disabled>Retry</button>
+        <button class="primary" id="puzzle-nextBtn" onclick="loadArenaPuzzle()" disabled>Next puzzle</button>
+      </div>
+      <p id="puzzle-message">Find the best move. The opponent's response will play automatically.</p>
+    </section>
+    <aside class="panel">
+      <h2 style="margin-top:0">Puzzle rating</h2>
+      <div class="puzzle-stat"><span>Rating</span><strong id="puzzle-rating">1200</strong></div>
+      <div class="puzzle-stat"><span>Solved</span><strong id="puzzle-solved">0</strong></div>
+      <div class="puzzle-stat"><span>Attempted</span><strong id="puzzle-attempted">0</strong></div>
+      <div class="puzzle-stat"><span>Accuracy</span><strong id="puzzle-accuracy">—</strong></div>
+      <div class="puzzle-stat"><span>Current streak</span><strong id="puzzle-streak">0</strong></div>
+      <div class="puzzle-stat"><span>Best streak</span><strong id="puzzle-best">0</strong></div>
+      <p class="muted">Your puzzle rating and stats are saved in this browser. They are separate from your game ELO.</p>
+      <label for="puzzle-theme" class="muted">Practice theme</label>
+      <select id="puzzle-theme">
+        <option value="">Any theme</option>
+        <option value="mate">Checkmate</option>
+        <option value="fork">Forks</option>
+        <option value="pin">Pins</option>
+        <option value="discoveredAttack">Discovered attacks</option>
+        <option value="hangingPiece">Hanging pieces</option>
+        <option value="endgame">Endgames</option>
+      </select>
+      <button class="secondary" style="width:100%" onclick="loadArenaPuzzle()">Get a puzzle</button>
+      <p class="muted" style="margin-top:15px">Puzzle data: Lichess, released into the public domain (CC0).</p>
+    </aside>
+  </div></section><section id="journalPage" class="hidden"><div class="intro"><h1>The Chess Journal</h1><p>A practical guide to the rules, ideas, tactics, and strategies of chess. Use the contents to jump to a topic.</p></div>
+<section id="about-you" class="panel"><h2>About You</h2><p id="journalAccountStatus" class="muted">Checking your Chess Arena account…</p><div id="journalProfile" class="settings-grid"></div></section>
+<section id="review-history" class="panel"><h2>Game Review History</h2><p class="muted">Your saved bot-game reviews, newest first. Sign in to see reviews saved to your account.</p><div id="journalReviews" class="muted">Loading reviews…</div></section>
+<div class="journal-layout">
+<nav><strong>CONTENTS</strong><div>
+<a href="#about-you">About You</a><a href="#review-history">Game Review History</a><a href="#basics">1. The basics</a><a href="#pieces">2. How pieces move</a><a href="#special">3. Special rules</a><a href="#check">4. Check and game endings</a><a href="#draws">5. Draws</a><a href="#notation">6. Notation</a><a href="#principles">7. Opening principles</a><a href="#tactics">8. Tactical patterns</a><a href="#strategy">9. Positional strategy</a><a href="#endgames">10. Endgames</a><a href="#thinking">11. Thinking process</a><a href="#mistakes">12. Common mistakes</a><a href="#glossary">13. Glossary</a>
+</div></nav>
+<div>
+<section id="basics" class="panel"><h2>1. The basics</h2>
+<ul><li>Chess is played by two sides: White and Black. White makes the first move; players then alternate.</li><li>The board has 64 squares in an 8×8 grid. Set it so each player has a light square at their bottom-right corner.</li><li>Each side starts with 16 pieces: one king, one queen, two rooks, two bishops, two knights, and eight pawns.</li><li>The goal is to checkmate the opponent's king. You do not actually capture the king.</li><li>A move is legal only if it follows the piece's movement rules and does not leave your own king in check.</li></ul>
+</section>
+<section id="pieces" class="panel"><h2>2. How the pieces move</h2>
+<table><tr><th>Piece</th><th>Movement</th><th>Useful note</th></tr>
+<tr><td>King</td><td>One square in any direction.</td><td>Cannot move onto an attacked square.</td></tr>
+<tr><td>Queen</td><td>Any number of squares horizontally, vertically, or diagonally.</td><td>Most mobile piece; usually worth protecting.</td></tr>
+<tr><td>Rook</td><td>Any number horizontally or vertically.</td><td>Strong on open files and the seventh rank.</td></tr>
+<tr><td>Bishop</td><td>Any number diagonally.</td><td>Each bishop stays on its starting square color.</td></tr>
+<tr><td>Knight</td><td>An L-shape: two squares one way and one perpendicular.</td><td>Can jump over pieces.</td></tr>
+<tr><td>Pawn</td><td>Moves one square forward; from its starting square it may move two if clear. Captures one square diagonally forward.</td><td>Cannot move backward. Promotion happens on the last rank.</td></tr></table>
+<p>Sliding pieces (queen, rook, bishop) cannot jump over pieces. A piece captures by moving onto an opponent's occupied square.</p>
+</section>
+<section id="special" class="panel"><h2>3. Special rules</h2>
+<h3>Castling</h3><p>A king moves two squares toward a rook, and that rook moves to the square next to the king. Castling is allowed only if neither piece has moved before, the squares between them are empty, the king is not currently in check, and the king does not cross or land on an attacked square. You cannot castle out of, through, or into check.</p>
+<h3>En passant</h3><p>If a pawn advances two squares from its starting square and lands beside an opposing pawn, that opposing pawn may capture it as though it had moved only one square. This capture is available only on the immediately following move.</p>
+<h3>Promotion</h3><p>When a pawn reaches the farthest rank, it must be promoted to a queen, rook, bishop, or knight of its color. It does not have to be a piece that was previously captured. A queen is common, but a knight or another piece can sometimes be better.</p>
+</section>
+<section id="check" class="panel"><h2>4. Check and game endings</h2>
+<ul><li><b>Check:</b> the king is attacked. The player must get out of check by moving the king, capturing the checking piece, or blocking the attack when possible.</li><li><b>Checkmate:</b> the king is in check and no legal move can remove the check. The game ends immediately.</li><li><b>Stalemate:</b> the player to move is not in check but has no legal move. The game is a draw.</li><li><b>Resignation:</b> a player concedes the game.</li><li><b>Time:</b> in a timed game, a player who runs out of time normally loses, subject to the rules about whether the opponent has sufficient mating material.</li></ul>
+</section>
+<section id="draws" class="panel"><h2>5. Draws</h2>
+<ul><li><b>Agreement:</b> both players agree to a draw.</li><li><b>Threefold repetition:</b> the same position occurs three times; a player may claim a draw under the rules.</li><li><b>Fifty-move rule:</b> 50 moves by each player pass without a pawn move or capture; a player may claim a draw.</li><li><b>Dead position:</b> no possible sequence of legal moves can produce checkmate.</li><li><b>Automatic draws:</b> over-the-board rules also include fivefold repetition and the 75-move rule, with checkmate on the final move taking precedence.</li></ul>
+</section>
+<section id="notation" class="panel"><h2>6. Chess notation</h2>
+<p>Algebraic notation names each square by a file (a–h) and rank (1–8). Examples:</p>
+<ul><li><b>e4</b> — a pawn moves to e4.</li><li><b>Nf3</b> — a knight moves to f3.</li><li><b>Bxe6</b> — a bishop captures on e6.</li><li><b>O-O</b> — kingside castling; <b>O-O-O</b> — queenside castling.</li><li><b>+</b> means check; <b>#</b> means checkmate; <b>=Q</b> means promotion to a queen.</li></ul>
+</section>
+<section id="principles" class="panel"><h2>7. Opening principles</h2>
+<ul><li>Fight for the center, especially the e4, d4, e5, and d5 squares.</li><li>Develop knights and bishops toward useful squares instead of moving the same piece repeatedly without a reason.</li><li>Castle to help protect your king and connect your rooks.</li><li>Do not bring your queen out too early if it can be chased while your opponent develops.</li><li>Connect your rooks and avoid unnecessary pawn moves that weaken your king.</li><li>Opening principles are guidelines, not laws. A concrete tactic or forced line can justify breaking one.</li></ul>
+<div class="tip"><b>Simple opening checklist:</b> Am I contesting the center? Are my minor pieces developing? Is my king safe? Am I leaving anything undefended?</div>
+</section>
+<section id="tactics" class="panel"><h2>8. Tactical patterns</h2>
+<h3>Fork</h3><p>One piece attacks two or more enemy pieces at once. Knights are especially good at forks.</p>
+<h3>Pin</h3><p>A piece cannot move safely because doing so would expose a more valuable piece or the king behind it.</p>
+<h3>Skewer</h3><p>A valuable piece is attacked and moves, exposing a less valuable piece behind it.</p>
+<h3>Discovered attack</h3><p>Moving one piece opens a line for another piece to attack.</p>
+<h3>Double check</h3><p>Two pieces give check at once. The king must move.</p>
+<h3>Removing the defender</h3><p>Capture, distract, or drive away a piece that protects an important square or piece.</p>
+<h3>Deflection and decoy</h3><p>Deflection pulls a defender away from its duty. A decoy lures an enemy piece onto a vulnerable square.</p>
+<h3>Back-rank mate</h3><p>A rook or queen checkmates a king trapped behind its own pawns on the back rank.</p>
+<h3>Overloading</h3><p>A defender has too many jobs and cannot meet every threat.</p>
+</section>
+<section id="strategy" class="panel"><h2>9. Positional strategy</h2>
+<ul><li><b>Piece activity:</b> improve pieces so they control useful squares and have room to move.</li><li><b>Pawn structure:</b> notice doubled, isolated, backward, and passed pawns. Each can create weaknesses or opportunities.</li><li><b>Open files:</b> place rooks on files with few or no pawns, especially when they can enter the opponent's position.</li><li><b>Outposts:</b> a protected square in enemy territory, often useful for a knight.</li><li><b>Weak squares:</b> squares that cannot easily be defended by pawns can become long-term targets.</li><li><b>Space:</b> controlling more territory can restrict the opponent, but overextending can create targets.</li><li><b>Good and bad bishops:</b> a bishop blocked by its own pawns may be less active than one with open diagonals.</li><li><b>King safety:</b> watch open lines and weakened pawn cover around either king.</li></ul>
+<div class="tip"><b>Think in plans:</b> identify your least active piece, improve it, and ask which pawn break or open file could help your position.</div>
+</section>
+<section id="endgames" class="panel"><h2>10. Endgames</h2>
+<ul><li>Activate your king. In many endgames the king becomes a strong fighting piece.</li><li>Passed pawns are valuable; support them and calculate whether the opponent can stop promotion.</li><li>Use your rook actively, often behind passed pawns (your own or the opponent's).</li><li>Opposition is a key king-and-pawn concept: the kings face each other with one square between them, and the player not to move may have the advantage of forcing the other king to give way.</li><li>Learn basic checkmates: king and queen versus king, and king and rook versus king.</li><li>Before trading pieces, consider whether the resulting pawn ending is favorable.</li></ul>
+</section>
+<section id="thinking" class="panel"><h2>11. A practical thinking process</h2>
+<ol><li>Check all forcing moves for both sides: checks, captures, and direct threats.</li><li>Ask what your opponent's last move changed or threatened.</li><li>Look for loose or undefended pieces and tactical patterns.</li><li>Generate a few candidate moves, then calculate the opponent's strongest reply.</li><li>Before playing, do a blunder check: does the move leave your king exposed or a piece hanging?</li></ol>
+</section>
+<section id="mistakes" class="panel"><h2>12. Common mistakes to avoid</h2>
+<ul><li>Leaving pieces undefended or overlooking an opponent's threat.</li><li>Making a move before checking every check and capture.</li><li>Moving too many pawns in the opening while pieces remain undeveloped.</li><li>Attacking before enough pieces are ready to join.</li><li>Trading automatically without considering the resulting position.</li><li>Playing quickly in a complicated position. Use your time when the decision matters.</li></ul>
+</section>
+<section id="glossary" class="panel"><h2>13. Glossary</h2>
+<ul><li><b>Material:</b> the pieces and pawns each side has.</li><li><b>Tempo:</b> a move or unit of time; gaining a tempo means making progress while forcing a response.</li><li><b>Initiative:</b> the ability to make threats that keep the opponent responding.</li><li><b>Gambit:</b> an opening idea that offers material for activity or another advantage.</li><li><b>Zwischenzug:</b> an unexpected in-between move inserted before an expected recapture or reply.</li><li><b>Zugzwang:</b> a position where any legal move worsens the player's situation.</li><li><b>Blunder:</b> a serious mistake that loses material or changes the result.</li></ul>
+</section>
+<p class="muted">This journal is a learning guide, not a substitute for the official rules of the event or chess organization you're playing under. Keep studying: positions and exceptions matter.</p>
+</div>
+</div></section></main>
 
 <div id="gameResultModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameResultTitle">
   <div class="modal-card">
@@ -751,7 +856,7 @@ const themes = {
 };
 
 function showPage(id) {
-  document.querySelectorAll("main section").forEach(section => {
+  document.querySelectorAll("main.content > section").forEach(section => {
     section.classList.add("hidden");
   });
 
@@ -761,6 +866,7 @@ function showPage(id) {
     nav.classList.remove("active");
   });
   if (id === "settings") updateSettingsAccount();
+  if (id === "journalPage" && window.loadArenaJournal) window.loadArenaJournal();
 }
 
 function loadPreferences() {
@@ -1627,7 +1733,57 @@ applyInterface();
 updateCoachPanel();
 updateSettingsAccount();
 showPage("home");
-</script>
+</script><script>(function(){let puzzleInitialized=false;
+={wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
+const statsKey="chessArenaPuzzleStatsV1";
+let stats=loadStats(), chess=null, solution=[], solutionIndex=0, userColor="w", selected=null, legalTargets=[], puzzleStartFen="", activePuzzle=null, locked=false, hintUsed=false;
+function loadStats(){try{return Object.assign({rating:1200,solved:0,attempted:0,streak:0,best:0},JSON.parse(localStorage.getItem(statsKey)||"{}"));}catch{return {rating:1200,solved:0,attempted:0,streak:0,best:0};}}
+function saveStats(){localStorage.setItem(statsKey,JSON.stringify(stats));renderStats();}
+function renderStats(){document.getElementById("puzzle-rating").textContent=stats.rating;document.getElementById("puzzle-solved").textContent=stats.solved;document.getElementById("puzzle-attempted").textContent=stats.attempted;document.getElementById("puzzle-accuracy").textContent=stats.attempted?Math.round(stats.solved/stats.attempted*100)+"%":"—";document.getElementById("puzzle-streak").textContent=stats.streak;document.getElementById("puzzle-best").textContent=stats.best;}
+function setStatus(s){document.getElementById("puzzle-status").textContent=s;}
+function renderBoard(){const el=document.getElementById("puzzle-board");el.innerHTML="";const board=chess.board();for(let r=0;r<8;r++)for(let c=0;c<8;c++){const file=userColor==="w"?c:7-c,rank=userColor==="w"?7-r:r,sq=String.fromCharCode(97+file)+(rank+1),piece=board[userColor==="w"?r:7-r][file];const b=document.createElement("button");b.className="square "+((r+c)%2?"dark":"light");b.type="button";if(selected===sq)b.classList.add("selected");if(legalTargets.includes(sq)){b.classList.add("target");if(chess.get(sq))b.classList.add("capture");}if(piece){b.textContent=PIECES[piece.color+piece.type];b.classList.add(piece.color==="w"?"white-piece":"black-piece");}b.setAttribute("aria-label",sq+(piece?" "+piece.color+" "+piece.type:""));b.onclick=()=>clickSquare(sq);el.appendChild(b);}}
+function clickSquare(sq){if(locked||!chess||chess.game_over())return;const piece=chess.get(sq);if(selected&&legalTargets.includes(sq)){makeAttempt(selected,sq);return;}if(piece&&piece.color===userColor){selected=sq;legalTargets=chess.moves({square:sq,verbose:true}).map(m=>m.to);renderBoard();}else{selected=null;legalTargets=[];renderBoard();}}
+function uci(m){return m.slice(0,4);}
+function makeAttempt(from,to){const move=chess.moves({square:from,verbose:true}).find(m=>m.to===to);if(!move)return;const promotion=move.flags.includes("p")?"q":undefined;const candidate=from+to+(promotion||"");const expected=solution[solutionIndex];selected=null;legalTargets=[];if(candidate!==uci(expected)){stats.attempted++;stats.streak=0;stats.rating=Math.max(400,stats.rating-8);saveStats();setStatus("Not quite — try another move.");document.getElementById("puzzle-message").textContent="That move doesn't solve the puzzle. You can try again or use a hint.";renderBoard();return;}
+chess.move({from,to,promotion:promotion||"q"});solutionIndex++;renderBoard();if(solutionIndex>=solution.length){finishPuzzle();return;}setStatus("Correct!");document.getElementById("puzzle-message").textContent="Your move is right. Watch the opponent's reply…";locked=true;setTimeout(playOpponent,650);}
+function playOpponent(){if(solutionIndex>=solution.length){finishPuzzle();return;}const m=solution[solutionIndex++];chess.move({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]||"q"});renderBoard();if(solutionIndex>=solution.length){finishPuzzle();return;}locked=false;setStatus("Your turn");document.getElementById("puzzle-message").textContent="Find the next move in the combination.";}
+function finishPuzzle(){locked=true;stats.attempted++;stats.solved++;stats.streak++;stats.best=Math.max(stats.best,stats.streak);stats.rating+=12;saveStats();setStatus("Puzzle solved! +12 rating");document.getElementById("puzzle-message").textContent="Nice calculation. Load the next puzzle when you're ready.";document.getElementById("puzzle-nextBtn").disabled=false;document.getElementById("puzzle-hintBtn").disabled=true;}
+function showHint(){if(!solution.length||locked)return;hintUsed=true;const m=solution[solutionIndex];document.getElementById("puzzle-message").textContent="Hint: look at the piece on "+m.slice(0,2)+". Consider where it can move.";setStatus("Hint revealed");}
+function retryPuzzle(){if(!puzzleStartFen)return;chess=new Chess(puzzleStartFen);solutionIndex=0;selected=null;legalTargets=[];locked=false;hintUsed=false;setStatus("Try again");document.getElementById("puzzle-message").textContent="Find the best move. The opponent's response will play automatically.";renderBoard();document.getElementById("puzzle-nextBtn").disabled=true;document.getElementById("puzzle-hintBtn").disabled=false;}
+async function loadPuzzle(){locked=true;selected=null;legalTargets=[];setStatus("Loading a new puzzle…");document.getElementById("puzzle-message").textContent="Connecting to the puzzle library…";document.getElementById("puzzle-nextBtn").disabled=true;document.getElementById("puzzle-hintBtn").disabled=true;document.getElementById("puzzle-resetBtn").disabled=true;try{const theme=document.getElementById("puzzle-theme").value;const url="https://lichess.org/api/puzzle/next"+(theme?"?theme="+encodeURIComponent(theme):"");const res=await fetch(url,{headers:{Accept:"application/json"}});if(!res.ok)throw new Error("Puzzle service returned "+res.status+". Please try again in a moment.");const data=await res.json();if(!data.game?.pgn||!data.puzzle?.solution?.length)throw new Error("The puzzle service returned an incomplete puzzle.");const full=new Chess();if(!full.load_pgn(data.game.pgn))throw new Error("Couldn't read this puzzle's game.");const history=full.history({verbose:true});const start=new Chess();const count=Math.min(history.length,(data.puzzle.initialPly||0)+1);for(const mv of history.slice(0,count))start.move({from:mv.from,to:mv.to,promotion:mv.promotion});puzzleStartFen=start.fen();chess=new Chess(puzzleStartFen);solution=data.puzzle.solution;solutionIndex=0;userColor=chess.turn();activePuzzle=data.puzzle;locked=false;renderBoard();document.getElementById("puzzle-puzzleMeta").textContent="Puzzle "+data.puzzle.id+" · "+data.puzzle.rating+" rating · "+(data.puzzle.themes||[]).slice(0,3).join(", ");setStatus("Your turn — find the best move");document.getElementById("puzzle-message").textContent="Play the strongest move. The opponent will reply automatically.";document.getElementById("puzzle-hintBtn").disabled=false;document.getElementById("puzzle-resetBtn").disabled=false;}catch(e){setStatus("Couldn't load a puzzle");document.getElementById("puzzle-message").textContent=e.message+" You can try again.";document.getElementById("puzzle-nextBtn").disabled=false;locked=true;}}
+window.initArenaPuzzles=function(){if(!puzzleInitialized){puzzleInitialized=true;renderStats();loadPuzzle();}};window.loadArenaPuzzle=loadPuzzle;window.showArenaHint=showHint;window.retryArenaPuzzle=retryPuzzle;})();</script><script>const journalAuth=auth;
+async function journalApi(path){
+  const user=journalAuth.currentUser;
+  if(!user) throw new Error("Sign in to Chess Arena to view your personal journal.");
+  const token=await user.getIdToken();
+  const response=await fetch(path,{headers:{Authorization:"Bearer "+token}});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(data.error||"Request failed.");
+  return data;
+}
+function journalEscape(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function journalStat(label,value){return '<div style="padding:12px;background:#293238;border-radius:8px"><div class="muted">'+label+'</div><strong style="font-size:23px">'+journalEscape(value)+'</strong></div>';}
+async function loadJournal(){
+  const account=document.getElementById("journalAccountStatus");
+  const profile=document.getElementById("journalProfile");
+  const reviews=document.getElementById("journalReviews");
+  if(!journalAuth.currentUser){account.textContent="You are signed out. Use the Back to Chess Arena link to sign in, then return here.";profile.innerHTML="";reviews.textContent="Sign in to see saved game reviews.";return;}
+  try{
+    const [me,history]=await Promise.all([journalApi("/api/me"),journalApi("/api/game-reviews")]);
+    const p=me.player;
+    account.textContent="Signed in as "+p.username;
+    profile.innerHTML=journalStat("Username",p.username)+journalStat("Online ELO",p.elo)+journalStat("Bot ELO",p.botElo)+journalStat("Games played",p.games)+journalStat("Wins",p.wins)+journalStat("Losses",p.losses)+journalStat("Draws",p.draws)+journalStat("Win rate",p.games?Math.round(p.wins/p.games*100)+"%":"—");
+    if(!history.reviews.length){reviews.textContent="No saved game reviews yet. Finish a bot game and open Review Game while signed in to add one.";return;}
+    reviews.innerHTML=history.reviews.map(r=>{
+      const date=r.createdAt?new Date(r.createdAt).toLocaleString():"Date unavailable";
+      const counts=r.counts||{};
+      const summary=["Best","Excellent","Good","Inaccuracy","Mistake","Blunder","Missed win","Unrated"].map(k=>k+": "+(counts[k]||0)).join(" · ");
+      const moves=(r.moves||[]).map(m=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #39434a"><span>'+journalEscape(m.number)+'. '+journalEscape(m.turn)+' '+journalEscape(m.san)+'</span><strong>'+journalEscape(m.label)+'</strong></div>').join("");
+      return '<details style="padding:12px 0;border-bottom:1px solid #39434a"><summary style="cursor:pointer"><strong>'+journalEscape(date)+'</strong> · '+journalEscape(String(r.result||"unknown").toUpperCase())+' · Bot ELO '+journalEscape(r.opponentElo)+'</summary><p class="muted">'+journalEscape(summary)+'</p><div>'+moves+'</div></details>';
+    }).join("");
+  }catch(e){account.textContent=e.message;reviews.textContent=e.message;}
+}
+journalAuth.onAuthStateChanged(()=>loadJournal());window.loadArenaJournal=loadJournal;</script>
 
 </body>
 </html>
