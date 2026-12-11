@@ -56,8 +56,12 @@ function requireOwner(req, res, next) {
 const RATING_POOLS = ['bullet', 'blitz', 'rapid'];
 const DEFAULT_RATING_DEVIATION = 350;
 const RATING_SCALE = 173.7178;
+const RATING_BASE = 400;
+const MIN_RATING = 100;
+const MAX_RATING = 3000;
+const RATING_SYSTEM_VERSION = 2;
 const RD_C_PER_30_DAYS = 34.6;
-function cleanRating(value, fallback = 1000) {
+function cleanRating(value, fallback = 400) {
   const rating = value && Number.isFinite(value.rating) ? value.rating : fallback;
   return {
     rating,
@@ -70,9 +74,14 @@ function cleanRating(value, fallback = 1000) {
   };
 }
 function playerRatings(data) {
-  const legacy = Number.isFinite(data.elo) ? data.elo : 1000;
+  const legacy = Number.isFinite(data.elo) ? data.elo : 400;
   const stored = data.ratings && typeof data.ratings === 'object' ? data.ratings : {};
-  return Object.fromEntries(RATING_POOLS.map(pool => [pool, cleanRating(stored[pool], legacy)]));
+  const needsMigration = Number(data.ratingSystemVersion || 0) < RATING_SYSTEM_VERSION;
+  return Object.fromEntries(RATING_POOLS.map(pool => {
+    const raw = cleanRating(stored[pool], legacy);
+    if (needsMigration) raw.rating = Math.max(MIN_RATING, Math.min(MAX_RATING, raw.rating - 600));
+    return [pool, raw];
+  }));
 }
 function ratingPoolForTime(seconds) {
   if (seconds < 180) return 'bullet';
@@ -87,8 +96,8 @@ function inflateDeviation(player, now) {
 function glickoUpdate(self, opponent, score, now) {
   const rd = inflateDeviation(self, now) / RATING_SCALE;
   const opponentRd = inflateDeviation(opponent, now) / RATING_SCALE;
-  const mu = (self.rating - 1500) / RATING_SCALE;
-  const opponentMu = (opponent.rating - 1500) / RATING_SCALE;
+  const mu = (self.rating - RATING_BASE) / RATING_SCALE;
+  const opponentMu = (opponent.rating - RATING_BASE) / RATING_SCALE;
   const g = 1 / Math.sqrt(1 + 3 * opponentRd * opponentRd / (Math.PI * Math.PI));
   const expected = 1 / (1 + Math.exp(-g * (mu - opponentMu)));
   const variance = 1 / (g * g * expected * (1 - expected));
@@ -96,7 +105,7 @@ function glickoUpdate(self, opponent, score, now) {
   const newMu = mu + newPhi * newPhi * g * (score - expected);
   return {
     ...self,
-    rating: Math.round(1500 + RATING_SCALE * newMu),
+    rating: Math.max(MIN_RATING, Math.min(MAX_RATING, Math.round(RATING_BASE + RATING_SCALE * newMu))),
     rd: Math.round(RATING_SCALE * newPhi * 10) / 10,
     games: self.games + 1,
     lastPlayedAt: now
@@ -123,7 +132,7 @@ async function ensurePlayer(decoded) {
   if (!snap.exists) {
     const profile = {
       username: ('Player-' + decoded.uid.slice(0, 6)).slice(0, 24),
-      photoURL: decoded.picture || '', elo: 1000, botElo: 1000, wins: 0, losses: 0,
+      photoURL: decoded.picture || '', elo: 400, ratings: Object.fromEntries(RATING_POOLS.map(pool => [pool, {rating:400,rd:DEFAULT_RATING_DEVIATION,games:0,wins:0,losses:0,draws:0,lastPlayedAt:null}])), ratingSystemVersion: RATING_SYSTEM_VERSION, botElo: 1000, wins: 0, losses: 0,
       draws: 0, games: 0, banned: false,
       createdAt: admin.firestore.FieldValue.serverTimestamp()
     };
@@ -396,9 +405,9 @@ app.post('/api/admin/rename', requireAuth, requireOwner, async (req,res) => {
 app.post('/api/admin/reset-ratings', requireAuth, requireOwner, async (req,res) => {
   const uid=String(req.body.uid||'');if(!uid||OWNER_UIDS.includes(uid))return res.status(400).json({error:'Invalid target.'});
   const ref=db.collection('players').doc(uid),snap=await ref.get();if(!snap.exists)return res.status(404).json({error:'Player not found.'});
-  const ratings=playerRatings(snap.data());for(const pool of RATING_POOLS){ratings[pool]={...ratings[pool],rating:1000,rd:350,games:0,wins:0,losses:0,draws:0,lastPlayedAt:null};}
-  await ref.update({ratings,elo:1000,botElo:1000});
-  await db.collection('moderationLogs').add({adminUid:req.user.uid,targetUid:uid,action:'ratings_reset',details:'All ratings reset to 1000',createdAt:admin.firestore.FieldValue.serverTimestamp()});
+  const ratings=playerRatings(snap.data());for(const pool of RATING_POOLS){ratings[pool]={...ratings[pool],rating:400,rd:350,games:0,wins:0,losses:0,draws:0,lastPlayedAt:null};}
+  await ref.update({ratings,elo:400,ratingSystemVersion:RATING_SYSTEM_VERSION});
+  await db.collection('moderationLogs').add({adminUid:req.user.uid,targetUid:uid,action:'ratings_reset',details:'All online ratings reset to 400',createdAt:admin.firestore.FieldValue.serverTimestamp()});
   res.json({ok:true,uid,ratings});
 });
 
@@ -453,8 +462,8 @@ async function finishGame(room, forcedResult = null, reason = '') {
       wr[pool] = nextW; br[pool] = nextB;
       const deltaW = nextW.rating - oldW.rating;
       const deltaB = nextB.rating - oldB.rating;
-      tx.update(whiteRef, { ratings: wr, elo: nextW.rating, wins: (w.wins || 0) + (result === 'white' ? 1 : 0), losses: (w.losses || 0) + (result === 'black' ? 1 : 0), draws: (w.draws || 0) + (result === 'draw' ? 1 : 0), games: (w.games || 0) + 1 });
-      tx.update(blackRef, { ratings: br, elo: nextB.rating, wins: (b.wins || 0) + (result === 'black' ? 1 : 0), losses: (b.losses || 0) + (result === 'white' ? 1 : 0), draws: (b.draws || 0) + (result === 'draw' ? 1 : 0), games: (b.games || 0) + 1 });
+      tx.update(whiteRef, { ratings: wr, ratingSystemVersion: RATING_SYSTEM_VERSION, elo: nextW.rating, wins: (w.wins || 0) + (result === 'white' ? 1 : 0), losses: (w.losses || 0) + (result === 'black' ? 1 : 0), draws: (w.draws || 0) + (result === 'draw' ? 1 : 0), games: (w.games || 0) + 1 });
+      tx.update(blackRef, { ratings: br, ratingSystemVersion: RATING_SYSTEM_VERSION, elo: nextB.rating, wins: (b.wins || 0) + (result === 'black' ? 1 : 0), losses: (b.losses || 0) + (result === 'white' ? 1 : 0), draws: (b.draws || 0) + (result === 'draw' ? 1 : 0), games: (b.games || 0) + 1 });
       const resultRef = db.collection('gameResults').doc();
       tx.set(resultRef, { whiteUid: g.players.w.uid, blackUid: g.players.b.uid, result, ratingPool: pool, whiteEloChange: deltaW, blackEloChange: deltaB, whiteRating: nextW.rating, blackRating: nextB.rating, createdAt: admin.firestore.FieldValue.serverTimestamp() });
       return { ratingPool: pool, whiteEloChange: deltaW, blackEloChange: deltaB, whiteRating: nextW.rating, blackRating: nextB.rating };
