@@ -53,12 +53,63 @@ function requireOwner(req, res, next) {
   if (!OWNER_UIDS.includes(req.user.uid)) return res.status(403).json({ error: 'Owner access only.' });
   next();
 }
+const RATING_POOLS = ['bullet', 'blitz', 'rapid'];
+const DEFAULT_RATING_DEVIATION = 350;
+const RATING_SCALE = 173.7178;
+const RD_C_PER_30_DAYS = 34.6;
+function cleanRating(value, fallback = 1000) {
+  const rating = value && Number.isFinite(value.rating) ? value.rating : fallback;
+  return {
+    rating,
+    rd: value && Number.isFinite(value.rd) ? Math.max(30, Math.min(350, value.rd)) : DEFAULT_RATING_DEVIATION,
+    games: value && Number.isFinite(value.games) ? value.games : 0,
+    wins: value && Number.isFinite(value.wins) ? value.wins : 0,
+    losses: value && Number.isFinite(value.losses) ? value.losses : 0,
+    draws: value && Number.isFinite(value.draws) ? value.draws : 0,
+    lastPlayedAt: value && Number.isFinite(value.lastPlayedAt) ? value.lastPlayedAt : null
+  };
+}
+function playerRatings(data) {
+  const legacy = Number.isFinite(data.elo) ? data.elo : 1000;
+  const stored = data.ratings && typeof data.ratings === 'object' ? data.ratings : {};
+  return Object.fromEntries(RATING_POOLS.map(pool => [pool, cleanRating(stored[pool], legacy)]));
+}
+function ratingPoolForTime(seconds) {
+  if (seconds < 180) return 'bullet';
+  if (seconds < 600) return 'blitz';
+  return 'rapid';
+}
+function inflateDeviation(player, now) {
+  if (!player.lastPlayedAt) return player.rd;
+  const periods = Math.max(0, (now - player.lastPlayedAt) / (30 * 24 * 60 * 60 * 1000));
+  return Math.min(DEFAULT_RATING_DEVIATION, Math.sqrt(player.rd * player.rd + RD_C_PER_30_DAYS * RD_C_PER_30_DAYS * periods));
+}
+function glickoUpdate(self, opponent, score, now) {
+  const rd = inflateDeviation(self, now) / RATING_SCALE;
+  const opponentRd = inflateDeviation(opponent, now) / RATING_SCALE;
+  const mu = (self.rating - 1500) / RATING_SCALE;
+  const opponentMu = (opponent.rating - 1500) / RATING_SCALE;
+  const g = 1 / Math.sqrt(1 + 3 * opponentRd * opponentRd / (Math.PI * Math.PI));
+  const expected = 1 / (1 + Math.exp(-g * (mu - opponentMu)));
+  const variance = 1 / (g * g * expected * (1 - expected));
+  const newPhi = 1 / Math.sqrt(1 / (rd * rd) + 1 / variance);
+  const newMu = mu + newPhi * newPhi * g * (score - expected);
+  return {
+    ...self,
+    rating: Math.round(1500 + RATING_SCALE * newMu),
+    rd: Math.round(RATING_SCALE * newPhi * 10) / 10,
+    games: self.games + 1,
+    lastPlayedAt: now
+  };
+}
 function publicPlayer(uid, data) {
+  const ratings = playerRatings(data);
   return {
     uid,
     username: data.username || 'Player',
     photoURL: data.photoURL || '',
-    elo: Number.isFinite(data.elo) ? data.elo : 1000,
+    elo: ratings.rapid.rating,
+    ratings,
     botElo: Number.isFinite(data.botElo) ? data.botElo : 1000,
     wins: data.wins || 0,
     losses: data.losses || 0,
@@ -192,11 +243,16 @@ app.post('/api/friends/remove', requireAuth, async (req,res) => {
   res.json({ok:true});
 });
 
-app.get('/api/leaderboard', async (_req, res) => {
+app.get('/api/leaderboard', async (req, res) => {
   try {
-    const snap = await db.collection('players').orderBy('elo', 'desc').limit(100).get();
-    const players = snap.docs.filter(d => !d.data().banned).map(d => publicPlayer(d.id, d.data()));
-    res.json({ players });
+    const pool = RATING_POOLS.includes(String(req.query.pool || 'rapid')) ? String(req.query.pool || 'rapid') : 'rapid';
+    const snap = await db.collection('players').limit(1000).get();
+    const players = snap.docs.filter(d => !d.data().banned).map(d => {
+      const player = publicPlayer(d.id, d.data());
+      const rating = player.ratings[pool];
+      return { ...player, elo: rating.rating, poolGames: rating.games, poolWins: rating.wins, poolLosses: rating.losses, poolDraws: rating.draws };
+    }).sort((a, b) => b.elo - a.elo).slice(0, 100);
+    res.json({ players, pool });
   } catch (e) { console.error(e); res.status(500).json({ error: 'Could not load leaderboard.' }); }
 });
 
@@ -320,21 +376,32 @@ async function finishGame(room, forcedResult = null, reason = '') {
   if (!g.rated) { io.to(room).emit('gameOver', {result, reason}); return; }
   const whiteRef = db.collection('players').doc(g.players.w.uid);
   const blackRef = db.collection('players').doc(g.players.b.uid);
+  const pool = ratingPoolForTime(g.timeSeconds || 300);
+  const now = Date.now();
   try {
     const outcome = await db.runTransaction(async tx => {
       const [ws, bs] = await Promise.all([tx.get(whiteRef), tx.get(blackRef)]);
       if (!ws.exists || !bs.exists || ws.data().banned || bs.data().banned) throw new Error('Player profile unavailable.');
       const w = ws.data(), b = bs.data();
-      const expectedW = 1 / (1 + Math.pow(10, ((b.elo || 1000) - (w.elo || 1000)) / 400));
-      const expectedB = 1 - expectedW;
+      const wr = playerRatings(w), br = playerRatings(b);
+      const oldW = wr[pool], oldB = br[pool];
       const scoreW = result === 'white' ? 1 : result === 'black' ? 0 : 0.5;
-      const deltaW = Math.round(32 * (scoreW - expectedW));
-      const deltaB = Math.round(32 * ((1 - scoreW) - expectedB));
-      tx.update(whiteRef, { elo: (w.elo || 1000) + deltaW, wins: (w.wins || 0) + (result === 'white' ? 1 : 0), losses: (w.losses || 0) + (result === 'black' ? 1 : 0), draws: (w.draws || 0) + (result === 'draw' ? 1 : 0), games: (w.games || 0) + 1 });
-      tx.update(blackRef, { elo: (b.elo || 1000) + deltaB, wins: (b.wins || 0) + (result === 'black' ? 1 : 0), losses: (b.losses || 0) + (result === 'white' ? 1 : 0), draws: (b.draws || 0) + (result === 'draw' ? 1 : 0), games: (b.games || 0) + 1 });
+      const nextW = glickoUpdate(oldW, oldB, scoreW, now);
+      const nextB = glickoUpdate(oldB, oldW, 1 - scoreW, now);
+      nextW.wins += result === 'white' ? 1 : 0;
+      nextW.losses += result === 'black' ? 1 : 0;
+      nextW.draws += result === 'draw' ? 1 : 0;
+      nextB.wins += result === 'black' ? 1 : 0;
+      nextB.losses += result === 'white' ? 1 : 0;
+      nextB.draws += result === 'draw' ? 1 : 0;
+      wr[pool] = nextW; br[pool] = nextB;
+      const deltaW = nextW.rating - oldW.rating;
+      const deltaB = nextB.rating - oldB.rating;
+      tx.update(whiteRef, { ratings: wr, elo: nextW.rating, wins: (w.wins || 0) + (result === 'white' ? 1 : 0), losses: (w.losses || 0) + (result === 'black' ? 1 : 0), draws: (w.draws || 0) + (result === 'draw' ? 1 : 0), games: (w.games || 0) + 1 });
+      tx.update(blackRef, { ratings: br, elo: nextB.rating, wins: (b.wins || 0) + (result === 'black' ? 1 : 0), losses: (b.losses || 0) + (result === 'white' ? 1 : 0), draws: (b.draws || 0) + (result === 'draw' ? 1 : 0), games: (b.games || 0) + 1 });
       const resultRef = db.collection('gameResults').doc();
-      tx.set(resultRef, { whiteUid: g.players.w.uid, blackUid: g.players.b.uid, result, whiteEloChange: deltaW, blackEloChange: deltaB, createdAt: admin.firestore.FieldValue.serverTimestamp() });
-      return { deltaW, deltaB, whiteElo: (w.elo || 1000) + deltaW, blackElo: (b.elo || 1000) + deltaB };
+      tx.set(resultRef, { whiteUid: g.players.w.uid, blackUid: g.players.b.uid, result, ratingPool: pool, whiteEloChange: deltaW, blackEloChange: deltaB, whiteRating: nextW.rating, blackRating: nextB.rating, createdAt: admin.firestore.FieldValue.serverTimestamp() });
+      return { ratingPool: pool, whiteEloChange: deltaW, blackEloChange: deltaB, whiteRating: nextW.rating, blackRating: nextB.rating };
     });
     io.to(room).emit('gameOver', { result, reason: reason || (g.chess.in_checkmate() ? 'Checkmate' : 'Game over'), ...outcome });
   } catch (e) { g.finished = false; console.error('Rating update failed:', e); }
