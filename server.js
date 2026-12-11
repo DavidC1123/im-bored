@@ -401,12 +401,14 @@ app.post('/api/admin/reset-ratings', requireAuth, requireOwner, async (req,res) 
   await db.collection('moderationLogs').add({adminUid:req.user.uid,targetUid:uid,action:'ratings_reset',details:'All ratings reset to 1000',createdAt:admin.firestore.FieldValue.serverTimestamp()});
   res.json({ok:true,uid,ratings});
 });
-\nio.use(async (socket, next) => {
+
+io.use(async (socket, next) => {
   try {
     const decoded = await verifyToken(socket.handshake.auth?.token);
     const profile = await ensurePlayer(decoded);
     socket.data.uid = decoded.uid;
-    socket.data.username = profile.username || 'Player';\n    socket.data.chatMutedUntil = Number(profile.chatMutedUntil||0);
+    socket.data.username = profile.username || 'Player';
+    socket.data.chatMutedUntil = Number(profile.chatMutedUntil||0);
     next();
   } catch (e) { next(new Error(e.message || 'Authentication failed.')); }
 });
