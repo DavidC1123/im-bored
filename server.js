@@ -545,7 +545,7 @@ io.on('connection', socket => {
     }
     if(action==='setPosition'){
       if(typeof fen!=='string'||fen.length>120)return;
-      try{const next=new Chess(fen);if(!next.load(fen))return;g.chess=next;g.rated=false;sendState(room);io.to(room).emit('adminNotice','Admin edited the board. This game is unrated.');}
+      try{const next=new Chess(fen);g.chess=next;g.rated=false;sendState(room);io.to(room).emit('adminNotice','Admin edited the board. This game is unrated.');}
       catch{socket.emit('errorMessage','Invalid chess position.');}
     }
   });
