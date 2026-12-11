@@ -362,7 +362,25 @@ footer {
 .modal-card {width:min(440px,100%);background:var(--panel);color:var(--text);border:1px solid #56616a;border-radius:14px;padding:24px;box-shadow:0 18px 60px rgba(0,0,0,.45);text-align:center}
 .modal-card h2 {font-size:28px;margin:4px 0 12px}
 
-#puzzlesPage .puzzle-grid{display:grid;grid-template-columns:minmax(0,620px) minmax(230px,1fr);gap:18px;margin-top:20px}#puzzlesPage .puzzle-board{width:100%;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);overflow:hidden}#puzzlesPage .square{border:0;border-radius:0;padding:0;display:flex;align-items:center;justify-content:center;position:relative;font-family:"Segoe UI Symbol","DejaVu Sans",serif;font-size:clamp(25px,6vw,65px);line-height:1;cursor:pointer}#puzzlesPage .light{background:var(--light)}#puzzlesPage .dark{background:var(--dark)}#puzzlesPage .selected{background:#e6d34b!important}#puzzlesPage .target:after{content:"";position:absolute;width:24%;height:24%;background:#203b22;opacity:.65;border-radius:50%}#puzzlesPage .capture:after{width:82%;height:82%;background:transparent;border:5px solid #203b22}#puzzlesPage .white-piece{color:#fffdf2;text-shadow:1px 2px 2px #292929}#puzzlesPage .black-piece{color:#242424;text-shadow:1px 1px 1px white}#puzzlesPage .puzzle-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}#puzzlesPage .puzzle-controls button{flex:1}#puzzlesPage .puzzle-status{font-weight:bold;color:#b5e58c;min-height:22px;margin:10px 0}#puzzlesPage .puzzle-stat{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #39434a}#puzzlesPage .puzzle-stat strong{font-size:19px}#puzzlesPage select{width:100%;background:#151b1f;color:white;border:1px solid #48535a;margin:8px 0}#journalPage{line-height:1.65}#journalPage .journal-content{max-width:1100px;margin:20px auto;padding:0 8px}#journalPage .journal-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start}#journalPage nav{position:sticky;top:15px;background:var(--panel);border:1px solid #39434a;border-radius:12px;padding:17px}#journalPage nav a{display:block;padding:5px 0;color:#b5e58c;text-decoration:none}#journalPage section{scroll-margin-top:18px;margin-bottom:16px}#journalPage .tip{border-left:3px solid var(--accent);padding:9px 13px;background:#29332d;border-radius:5px;margin:12px 0}#journalPage table{width:100%;border-collapse:collapse;font-size:14px}#journalPage td,#journalPage th{text-align:left;padding:8px;border-bottom:1px solid #39434a}@media(max-width:760px){#puzzlesPage .puzzle-grid,#journalPage .journal-layout{grid-template-columns:1fr}#journalPage nav{position:static}#journalPage nav div{columns:2}}</style>
+#puzzlesPage .puzzle-grid{display:grid;grid-template-columns:minmax(0,620px) minmax(230px,1fr);gap:18px;margin-top:20px}#puzzlesPage .puzzle-board{width:100%;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);overflow:hidden}#puzzlesPage .square{border:0;border-radius:0;padding:0;display:flex;align-items:center;justify-content:center;position:relative;font-family:"Segoe UI Symbol","DejaVu Sans",serif;font-size:clamp(25px,6vw,65px);line-height:1;cursor:pointer}#puzzlesPage .light{background:var(--light)}#puzzlesPage .dark{background:var(--dark)}#puzzlesPage .selected{background:#e6d34b!important}#puzzlesPage .target:after{content:"";position:absolute;width:24%;height:24%;background:#203b22;opacity:.65;border-radius:50%}#puzzlesPage .capture:after{width:82%;height:82%;background:transparent;border:5px solid #203b22}#puzzlesPage .white-piece{color:#fffdf2;text-shadow:1px 2px 2px #292929}#puzzlesPage .black-piece{color:#242424;text-shadow:1px 1px 1px white}#puzzlesPage .puzzle-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}#puzzlesPage .puzzle-controls button{flex:1}#puzzlesPage .puzzle-status{font-weight:bold;color:#b5e58c;min-height:22px;margin:10px 0}#puzzlesPage .puzzle-stat{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #39434a}#puzzlesPage .puzzle-stat strong{font-size:19px}#puzzlesPage select{width:100%;background:#151b1f;color:white;border:1px solid #48535a;margin:8px 0}#journalPage{line-height:1.65}#journalPage .journal-content{max-width:1100px;margin:20px auto;padding:0 8px}#journalPage .journal-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start}#journalPage nav{position:sticky;top:15px;background:var(--panel);border:1px solid #39434a;border-radius:12px;padding:17px}#journalPage nav a{display:block;padding:5px 0;color:#b5e58c;text-decoration:none}#journalPage section{scroll-margin-top:18px;margin-bottom:16px}#journalPage .tip{border-left:3px solid var(--accent);padding:9px 13px;background:#29332d;border-radius:5px;margin:12px 0}#journalPage table{width:100%;border-collapse:collapse;font-size:14px}#journalPage td,#journalPage th{text-align:left;padding:8px;border-bottom:1px solid #39434a}@media(max-width:760px){#puzzlesPage .puzzle-grid,#journalPage .journal-layout{grid-template-columns:1fr}#journalPage nav{position:static}#journalPage nav div{columns:2}}
+/* Gloves — the floating Chess Arena sidekick */
+.gloves-widget{position:fixed;right:20px;bottom:20px;z-index:8500;display:flex;align-items:flex-end;gap:10px;max-width:min(360px,calc(100vw - 28px));font-family:inherit}
+.gloves-bubble{position:relative;background:var(--panel);color:var(--text);border:1px solid var(--border,#56616a);border-radius:16px;padding:12px 14px;box-shadow:0 8px 28px #0005;width:230px;animation:gloves-pop .25s ease-out}
+.gloves-bubble strong{display:block;margin-bottom:4px;color:var(--accent,#b5e58c)}
+.gloves-bubble p{font-size:13px;line-height:1.4;margin:0 20px 0 0}
+.gloves-close{position:absolute;right:7px;top:6px;border:0;background:transparent;color:var(--muted);font-size:19px;cursor:pointer;padding:2px 5px}
+.gloves-avatar{width:76px;height:82px;flex:0 0 76px;border:2px solid #b9c5ce;border-radius:27px 27px 23px 23px;background:linear-gradient(145deg,#fff,#dce5ed);box-shadow:0 7px 18px #0005;display:flex;align-items:center;justify-content:center;font-size:47px;cursor:pointer;transform-origin:70% 85%;animation:gloves-bob 2.4s ease-in-out infinite;position:relative}
+.gloves-avatar:after{content:"";position:absolute;right:8px;top:8px;width:9px;height:9px;border-radius:50%;background:#b5e58c;box-shadow:0 0 9px #b5e58c}
+.gloves-avatar:hover{animation:gloves-wave .55s ease-in-out 2}
+.gloves-widget.is-closed .gloves-bubble{display:none}
+.gloves-widget.is-closed .gloves-avatar{width:58px;height:62px;flex-basis:58px;font-size:36px}
+@keyframes gloves-bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-7px) rotate(2deg)}}
+@keyframes gloves-wave{0%,100%{transform:rotate(0)}25%{transform:rotate(13deg)}75%{transform:rotate(-13deg)}}
+@keyframes gloves-pop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:700px){.gloves-widget{right:10px;bottom:10px}.gloves-bubble{width:190px}.gloves-avatar{width:62px;height:68px;flex-basis:62px;font-size:39px}}
+@media(prefers-reduced-motion:reduce){.gloves-avatar,.gloves-bubble{animation:none}}
+
+</style>
 </head>
 
 <body>
@@ -1796,6 +1814,36 @@ async function loadJournal(){
   }catch(e){account.textContent=e.message;reviews.textContent=e.message;}
 }
 journalAuth.onAuthStateChanged(()=>loadJournal());window.loadArenaJournal=loadJournal;</script>
+
+
+<div class="gloves-widget" id="glovesWidget" aria-label="Gloves assistant">
+  <div class="gloves-bubble" id="glovesBubble" role="status" aria-live="polite">
+    <button class="gloves-close" type="button" onclick="toggleGloves(false)" aria-label="Dismiss Gloves">×</button>
+    <strong>Gloves</strong>
+    <p id="glovesMessage">Hey! I'm Gloves. Need a hand with your next chess move? 🧤</p>
+  </div>
+  <button class="gloves-avatar" type="button" onclick="toggleGloves()" aria-label="Open Gloves assistant" title="Chat with Gloves">🧤</button>
+</div>
+<script>
+(function(){
+  const lines=[
+    "Hey! I'm Gloves. Need a hand with your next chess move? 🧤",
+    "Tiny tip: before you move, ask what your opponent is threatening.",
+    "A good chess habit: look for checks, captures, and attacks.",
+    "I'm Gloves. I give encouragement; the board does the hard work.",
+    "Remember to develop your pieces before launching an adventure!"
+  ];
+  let line=0;
+  window.toggleGloves=function(force){
+    const widget=document.getElementById("glovesWidget");
+    if(!widget)return;
+    const closed=widget.classList.contains("is-closed");
+    const open=typeof force==="boolean"?force:closed;
+    widget.classList.toggle("is-closed",!open);
+    if(open){line=(line+1)%lines.length;document.getElementById("glovesMessage").textContent=lines[line];}
+  };
+})();
+</script>
 
 </body>
 </html>
