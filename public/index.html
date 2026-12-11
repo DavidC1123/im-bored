@@ -380,6 +380,13 @@ footer {
 @media(max-width:700px){.gloves-widget{right:10px;bottom:10px}.gloves-bubble{width:190px}.gloves-avatar{width:62px;height:68px;flex-basis:62px;font-size:39px}}
 @media(prefers-reduced-motion:reduce){.gloves-avatar,.gloves-bubble{animation:none}}
 
+
+/* Owner-only admin cheat console */
+#adminCheatLauncher{position:fixed;left:18px;bottom:18px;z-index:8800;background:#9b6bdb;color:#fff;border-radius:999px;padding:12px 17px;box-shadow:0 5px 22px #0007}
+#adminCheatPanel{position:fixed;left:18px;bottom:76px;z-index:8801;width:min(390px,calc(100vw - 36px));max-height:75vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid #8b68bd;border-radius:14px;padding:15px;box-shadow:0 12px 40px #0009}
+#adminCheatPanel h3{margin:0 0 8px}#adminCheatPanel .admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0}
+#adminCheatPanel input,#adminCheatPanel select{width:100%;min-width:0;padding:9px;border-radius:7px;border:1px solid #65717a;background:var(--bg);color:var(--text);margin:4px 0}
+#adminCheatPanel .admin-note{font-size:12px;color:var(--muted)}#adminCheatPanel .admin-result{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
 </style>
 </head>
 
@@ -840,6 +847,38 @@ footer {
 </aside>
 
 </div>
+
+
+<div id="adminCheatPanel" class="hidden" aria-label="Admin cheat console">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h3>🛠 Admin Cheat Console</h3><button class="secondary" onclick="toggleAdminCheat(false)">Close</button></div>
+  <p class="admin-note">Owner tools. Changes to live rated games make the game unrated.</p>
+  <h4>Game controls</h4>
+  <div class="admin-grid">
+    <button class="danger" onclick="adminForceWin('w')">Force White Win</button>
+    <button class="danger" onclick="adminForceWin('b')">Force Black Win</button>
+    <button class="secondary" onclick="adminAddTime('w')">+60s White</button>
+    <button class="secondary" onclick="adminAddTime('b')">+60s Black</button>
+    <button class="secondary" onclick="adminBestMove()">Reveal Best Move</button>
+    <button class="secondary" onclick="adminDebug()">Debug Info</button>
+  </div>
+  <h4>Board editor</h4>
+  <div class="admin-grid">
+    <select id="adminPieceColor"><option value="w">White</option><option value="b">Black</option></select>
+    <select id="adminPieceType"><option value="p">Pawn</option><option value="n">Knight</option><option value="b">Bishop</option><option value="r">Rook</option><option value="q">Queen</option><option value="k">King</option></select>
+  </div>
+  <input id="adminSquare" maxlength="2" placeholder="Square (e.g. e4)">
+  <div class="admin-grid"><button class="primary" onclick="adminPlacePiece()">Place Piece</button><button class="secondary" onclick="adminRemovePiece()">Remove Piece</button></div>
+  <h4>Player inspector & rating</h4>
+  <input id="adminPlayerQuery" placeholder="Search username or paste UID">
+  <button class="secondary full" onclick="adminInspectPlayer()">Inspect Account</button>
+  <div class="admin-grid">
+    <select id="adminRatingPool"><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option></select>
+    <input id="adminRatingValue" type="number" min="100" max="3000" value="1200" placeholder="New rating">
+  </div>
+  <button class="secondary full" onclick="adminSetRating()">Set Player Rating</button>
+  <div id="adminCheatResult" class="admin-result" aria-live="polite"></div>
+</div>
+<button id="adminCheatLauncher" class="hidden" onclick="toggleAdminCheat()">🛠 Admin Cheats</button>
 
 <footer>Chess Arena · An independent chess platform</footer>
 
@@ -1694,6 +1733,8 @@ async function loadProfile() {
     document.getElementById("profileRecord").textContent = currentPlayer.losses + " / " + currentPlayer.draws;
     document.getElementById("displayNameInput").value = currentPlayer.username;
     document.getElementById("adminNav").classList.toggle("hidden", !isOwner);
+    document.getElementById("adminCheatLauncher").classList.toggle("hidden", !isOwner);
+    if(!isOwner) toggleAdminCheat(false);
   } catch (e) { document.getElementById("profileMessage").textContent = e.message; }
 }
 async function saveDisplayName() {
@@ -1732,6 +1773,61 @@ async function resolveReport(id) {
   catch (e) { alert(e.message); }
 }
 
+
+function toggleAdminCheat(force) {
+  if (!isOwner) return;
+  const panel=document.getElementById("adminCheatPanel");
+  panel.classList.toggle("hidden", force===undefined ? !panel.classList.contains("hidden") : !force);
+}
+function adminOutput(value) { const el=document.getElementById("adminCheatResult"); if(el) el.textContent=typeof value==="string"?value:JSON.stringify(value,null,2); }
+function adminRoomRequired(){if(mode!=="online"||!room||!socket){adminOutput("Start or join an online game first.");return false;}return true;}
+function adminForceWin(side){if(!isOwner||!adminRoomRequired())return;if(!confirm("End this game with "+(side==="w"?"White":"Black")+" as winner? It will not change ratings."))return;socket.emit("adminCheat",{action:"forceWin",room,side});}
+function adminAddTime(side){if(!isOwner||!adminRoomRequired())return;socket.emit("adminCheat",{action:"addTime",room,side,seconds:60});}
+async function adminBestMove(){
+ if(!isOwner)return;
+ try{
+  const response=await fetch("https://lichess.org/api/cloud-eval?fen="+encodeURIComponent(game.fen())+"&multiPv=1");
+  if(!response.ok)throw new Error("No cached engine analysis is available for this position.");
+  const data=await response.json();const line=data.pvs&&data.pvs[0];
+  if(!line||!line.moves)throw new Error("No best move was returned.");
+  const temp=new ChessGame(game.fen());const first=line.moves.split(" ")[0];const move=temp.move({from:first.slice(0,2),to:first.slice(2,4),promotion:first[4]||"q"});
+  if(!move)throw new Error("The engine move could not be applied.");
+  adminOutput("Engine suggestion: "+move.san+" ("+move.from+" → "+move.to+")");
+  const squares=document.querySelectorAll("#board .square");
+  squares.forEach((el,i)=>{const row=Math.floor(i/8),col=i%8,ar=myColor==="w"?row:7-row,ac=myColor==="w"?col:7-col,sq="abcdefgh"[ac]+(8-ar);if(sq===move.from||sq===move.to)el.style.outline="4px solid #f2c14e";});
+  setTimeout(()=>document.querySelectorAll("#board .square").forEach(el=>el.style.outline=""),3500);
+ }catch(e){adminOutput(e.message);}
+}
+function adminDebug(){if(!isOwner)return;adminOutput({user:currentUser?{uid:currentUser.uid,email:currentUser.email}:null,owner:isOwner,mode,room,fen:game.fen(),turn:game.turn(),history:game.history(),socketConnected:!!socket?.connected,player:currentPlayer?{username:currentPlayer.username,ratings:currentPlayer.ratings}:null});}
+function adminChangePosition(nextGame){
+ const fen=nextGame.fen();
+ if(mode==="online"&&room&&socket){socket.emit("adminCheat",{action:"setPosition",room,fen});return;}
+ game=nextGame;selected=null;targets=[];lastMove=null;renderBoard();adminOutput("Board position updated.");
+}
+function adminPlacePiece(){
+ if(!isOwner)return;const sq=document.getElementById("adminSquare").value.trim().toLowerCase();
+ if(!/^[a-h][1-8]$/.test(sq)){adminOutput("Enter a valid square, such as e4.");return;}
+ const next=new ChessGame(game.fen());const color=document.getElementById("adminPieceColor").value,type=document.getElementById("adminPieceType").value;
+ if(next.get(sq))next.remove(sq);
+ if(!next.put({type,color},sq)){adminOutput("Could not place that piece. A position must contain exactly one king per side.");return;}
+ adminChangePosition(next);
+}
+function adminRemovePiece(){
+ if(!isOwner)return;const sq=document.getElementById("adminSquare").value.trim().toLowerCase();
+ if(!/^[a-h][1-8]$/.test(sq)){adminOutput("Enter a valid square, such as e4.");return;}
+ const next=new ChessGame(game.fen());if(!next.remove(sq)){adminOutput("That square is already empty.");return;}adminChangePosition(next);
+}
+async function adminInspectPlayer(){
+ if(!isOwner)return;const q=document.getElementById("adminPlayerQuery").value.trim();if(!q){adminOutput("Enter a username or UID.");return;}
+ try{const d=await apiRequest("/api/admin/player?q="+encodeURIComponent(q));window.adminSelectedUid=d.player.uid;document.getElementById("adminRatingValue").value=Math.round(d.player.ratings?.rapid?.rating||d.player.elo||1000);adminOutput(d);}catch(e){adminOutput(e.message);}
+}
+async function adminSetRating(){
+ if(!isOwner)return;const uid=window.adminSelectedUid;if(!uid){adminOutput("Inspect a player first.");return;}
+ const pool=document.getElementById("adminRatingPool").value,rating=Number(document.getElementById("adminRatingValue").value);
+ if(!Number.isInteger(rating)||rating<100||rating>3000){adminOutput("Rating must be a whole number from 100 to 3000.");return;}
+ try{const d=await apiRequest("/api/admin/rating",{method:"POST",body:JSON.stringify({uid,pool,rating})});adminOutput(d);if(currentUser?.uid===uid)await loadProfile();}catch(e){adminOutput(e.message);}
+}
+
 auth.onAuthStateChanged(async user => {
   currentUser = user;
   const signIn = document.getElementById("signInButton");
@@ -1743,6 +1839,8 @@ auth.onAuthStateChanged(async user => {
     signIn.classList.remove("hidden"); mini.textContent = "Not signed in";
     document.getElementById("connection").textContent = "Offline";
     document.getElementById("adminNav").classList.add("hidden");
+    document.getElementById("adminCheatLauncher").classList.add("hidden");
+    document.getElementById("adminCheatPanel").classList.add("hidden");
     currentPlayer = null; isOwner = false;
     updateSettingsAccount();
     return;
