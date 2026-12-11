@@ -346,6 +346,36 @@ app.get('/api/admin/logs', requireAuth, requireOwner, async (_req, res) => {
   res.json({ logs: snap.docs.map(d => ({ id: d.id, ...d.data(), createdAt: d.data().createdAt?.toDate?.().toISOString() || null })) });
 });
 
+
+app.get('/api/admin/player', requireAuth, requireOwner, async (req,res) => {
+  const q=String(req.query.q||'').trim();
+  if(q.length<2||q.length>128) return res.status(400).json({error:'Enter a username or UID.'});
+  try {
+    let snap=await db.collection('players').doc(q).get();
+    let uid=q, data;
+    if(snap.exists) data=snap.data();
+    else {
+      const found=await db.collection('players').orderBy('username').startAt(q).endAt(q+'\\uf8ff').limit(10).get();
+      if(found.empty) return res.status(404).json({error:'No matching player found.'});
+      if(found.size>1) return res.json({matches:found.docs.map(d=>({uid:d.id,username:d.data().username||'Player'}))});
+      uid=found.docs[0].id;data=found.docs[0].data();
+    }
+    let account={email:null,createdAt:null,disabled:null};
+    try{const authUser=await admin.auth().getUser(uid);account={email:authUser.email||null,createdAt:authUser.metadata.creationTime||null,disabled:!!authUser.disabled};}catch{}
+    res.json({player:{...publicPlayer(uid,data),banned:!!data.banned,account}});
+  } catch(e){res.status(500).json({error:'Could not inspect this account.'});}
+});
+app.post('/api/admin/rating', requireAuth, requireOwner, async (req,res) => {
+  const uid=String(req.body.uid||''),pool=String(req.body.pool||''),rating=Number(req.body.rating);
+  if(!uid||!RATING_POOLS.includes(pool)||!Number.isInteger(rating)||rating<100||rating>3000)return res.status(400).json({error:'Invalid rating update.'});
+  const ref=db.collection('players').doc(uid),snap=await ref.get();
+  if(!snap.exists)return res.status(404).json({error:'Player not found.'});
+  const ratings=playerRatings(snap.data());ratings[pool].rating=rating;ratings[pool].rd=80;
+  await ref.update({ratings, ...(pool==='rapid'?{elo:rating}:{})});
+  await db.collection('moderationLogs').add({adminUid:req.user.uid,targetUid:uid,action:'rating_override',details:pool+' rating set to '+rating,createdAt:admin.firestore.FieldValue.serverTimestamp()});
+  res.json({ok:true,uid,pool,rating});
+});
+
 io.use(async (socket, next) => {
   try {
     const decoded = await verifyToken(socket.handshake.auth?.token);
@@ -467,6 +497,29 @@ io.on('connection', socket => {
     if(now-(socket.data.lastChatAt||0)<800) { socket.emit('chatNotice','Please wait a moment before sending another message.'); return; }
     socket.data.lastChatAt=now;
     io.to(room).emit('gameChatMessage',{username:String(socket.data.username||'Player').slice(0,24),text:message,at:now});
+  });
+
+  socket.on('adminCheat', ({action,room,side,seconds,fen} = {}) => {
+    if(!OWNER_UIDS.includes(socket.data.uid)){socket.emit('errorMessage','Owner access only.');return;}
+    const g=games.get(room);if(!g||g.finished){socket.emit('errorMessage','Game not found or already finished.');return;}
+    if(action==='forceWin'){
+      if(!['w','b'].includes(side))return;
+      g.finished=true;if(g.clockTimer)clearInterval(g.clockTimer);
+      io.to(room).emit('gameOver',{result:side==='w'?'white':'black',reason:'Admin test result — ratings unchanged.'});
+      return;
+    }
+    if(action==='addTime'){
+      if(!g.clocks||!['w','b'].includes(side)||![30,60,120,300].includes(Number(seconds)))return;
+      g.rated=false;g.clocks[side]=Math.min((g.timeSeconds||300)*4*1000,g.clocks[side]+Number(seconds)*1000);
+      io.to(room).emit('clockUpdate',{clocks:{w:g.clocks.w/1000,b:g.clocks.b/1000}});
+      io.to(room).emit('adminNotice','Admin changed the clock. This game is unrated.');
+      return;
+    }
+    if(action==='setPosition'){
+      if(typeof fen!=='string'||fen.length>120)return;
+      try{const next=new Chess(fen);if(!next.load(fen))return;g.chess=next;g.rated=false;sendState(room);io.to(room).emit('adminNotice','Admin edited the board. This game is unrated.');}
+      catch{socket.emit('errorMessage','Invalid chess position.');}
+    }
   });
   socket.on('makeMove', ({ room, from, to, promotion } = {}) => {
     const g = games.get(room); if (!g || g.finished) return;
