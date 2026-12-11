@@ -634,7 +634,7 @@ footer {
 <section id="admin" class="hidden">
   <div class="welcome"><h1>Owner Moderation</h1><p>Manage reports and player access.</p></div>
   <div class="panel"><h2>Player Accounts</h2><div id="adminPlayers" class="muted">Loading players...</div></div>
-  <div class="panel"><h2>Player Reports</h2><div id="adminReports" class="muted">Loading reports...</div></div>
+  <div class="panel"><h2>Player Reports</h2><div id="adminReports" class="muted">Loading reports...</div></div><div class="panel"><h2>Admin Utilities</h2><p class="muted">Inspect moderation actions and update player profiles.</p><button class="secondary" onclick="loadModerationLogs()">View Moderation History</button><div id="adminLogs" class="muted" style="margin-top:10px"></div></div>
 </section>
 
 <section id="game" class="hidden">
@@ -875,7 +875,8 @@ footer {
     <select id="adminRatingPool"><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option></select>
     <input id="adminRatingValue" type="number" min="100" max="3000" value="1200" placeholder="New rating">
   </div>
-  <button class="secondary full" onclick="adminSetRating()">Set Player Rating</button>
+  <button class="secondary full" onclick="adminSetRating()">Set Player Rating</button>\n  <div class="admin-grid"><input id="adminNewUsername" maxlength="24" placeholder="New username"><button class="secondary" onclick="adminRenamePlayer()">Change Username</button></div>
+  <button class="secondary full" onclick="adminResetRatings()">Reset All Ratings to 1000</button>
   <div id="adminCheatResult" class="admin-result" aria-live="polite"></div>
 </div>
 <button id="adminCheatLauncher" class="hidden" onclick="toggleAdminCheat()">🛠 Admin Cheats</button>
@@ -1711,9 +1712,14 @@ async function signOutOfChessArena() { if (socket) socket.disconnect(); await au
 async function apiRequest(path, options = {}) {
   if (!currentUser) throw new Error("Please sign in first.");
   const token = await currentUser.getIdToken();
-  const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token, ...(options.headers || {}) } });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Request failed.");
+  let response;
+  try {
+    response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token, ...(options.headers || {}) } });
+  } catch (error) { throw new Error("Could not reach the Chess Arena server. Check that Render has finished deploying and try again."); }
+  const raw = await response.text();
+  let data = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { data = { error: raw.slice(0,180) || "The server returned an empty response." }; }
+  if (!response.ok) throw new Error("HTTP " + response.status + ": " + (data.error || response.statusText || "Request failed."));
   return data;
 }
 async function loadProfile() {
@@ -1758,15 +1764,21 @@ async function loadAdmin() {
   playersEl.textContent = "Loading players..."; reportsEl.textContent = "Loading reports...";
   try {
     const [players, reports] = await Promise.all([apiRequest("/api/admin/players"), apiRequest("/api/admin/reports")]);
-    playersEl.innerHTML = '<table class="data-table"><thead><tr><th>Player</th><th>ELO</th><th>Status</th><th>Action</th></tr></thead><tbody>' + players.players.map(p => '<tr><td>'+escapeHtml(p.username)+'</td><td>'+p.elo+'</td><td>'+(p.banned?'Banned':'Active')+'</td><td><button class="'+(p.banned?'secondary':'danger')+'" data-uid="'+escapeHtml(p.uid)+'" data-action="'+(p.banned?'unban':'ban')+'">'+(p.banned?'Unban':'Ban')+'</button></td></tr>').join('') + '</tbody></table>';
+    playersEl.innerHTML = '<table class="data-table"><thead><tr><th>Player</th><th>ELO</th><th>Status</th><th>Moderation</th></tr></thead><tbody>' + players.players.map(p => '<tr><td>'+escapeHtml(p.username)+'</td><td>'+p.elo+'</td><td>'+(p.banned?'Banned':p.suspendedUntil>Date.now()?'Suspended':p.chatMutedUntil>Date.now()?'Chat muted':'Active')+'</td><td><button class="secondary" data-uid="'+escapeHtml(p.uid)+'" data-action="'+(p.banned?'unban':'ban')+'">'+(p.banned?'Unban':'Ban')+'</button> <button class="secondary" data-uid="'+escapeHtml(p.uid)+'" data-action="'+(p.chatMutedUntil>Date.now()?'unmute':'mute')+'">'+(p.chatMutedUntil>Date.now()?'Unmute':'Mute chat')+'</button> <button class="secondary" data-uid="'+escapeHtml(p.uid)+'" data-action="'+(p.suspendedUntil>Date.now()?'unsuspend':'suspend')+'">'+(p.suspendedUntil>Date.now()?'Unsuspend':'Suspend 1h')+'</button></td></tr>').join('') + '</tbody></table>';
     playersEl.querySelectorAll('button[data-uid]').forEach(button => button.addEventListener('click', () => moderatePlayer(button.dataset.uid, button.dataset.action)));
     reportsEl.innerHTML = reports.reports.length ? reports.reports.map(r => '<div style="padding:10px 0;border-bottom:1px solid #39434a"><b>'+escapeHtml(r.reporterName)+'</b> reported <b>'+escapeHtml(r.targetName)+'</b><p>'+escapeHtml(r.reason)+'</p><small>'+escapeHtml(r.status)+'</small>'+(r.status==='open'?' <button class="secondary" data-report="'+escapeHtml(r.id)+'">Resolve</button>':'')+'</div>').join('') : 'No reports.';
     reportsEl.querySelectorAll('button[data-report]').forEach(button => button.addEventListener('click', () => resolveReport(button.dataset.report)));
   } catch (e) { playersEl.textContent = e.message; reportsEl.textContent = e.message; }
 }
+
+async function loadModerationLogs(){
+ if(!isOwner)return;const el=document.getElementById("adminLogs");el.textContent="Loading moderation history...";
+ try{const d=await apiRequest("/api/admin/logs");el.textContent=d.logs.length?d.logs.map(x=>(x.createdAt||"Unknown date")+" · "+x.action+" · target "+x.targetUid+(x.details?" · "+x.details:"")).join("\\n"):"No moderation actions yet.";}catch(e){el.textContent=e.message;}
+}
 async function moderatePlayer(uid, action) {
-  if (!confirm((action === 'ban' ? 'Ban' : 'Unban') + ' this player?')) return;
-  try { await apiRequest('/api/admin/moderate', { method: 'POST', body: JSON.stringify({ uid, action }) }); await loadAdmin(); }
+  const labels={ban:"Permanently ban",unban:"Unban",mute:"Mute chat for 1 hour",unmute:"Unmute chat",suspend:"Suspend for 1 hour",unsuspend:"Remove suspension"};
+  if (!confirm((labels[action]||action)+" this player?")) return;
+  try { await apiRequest('/api/admin/moderate', { method: 'POST', body: JSON.stringify({ uid, action, durationMs: 60*60*1000 }) }); await loadAdmin(); }
   catch (e) { alert(e.message); }
 }
 async function resolveReport(id) {
@@ -1821,6 +1833,18 @@ function adminRemovePiece(){
 async function adminInspectPlayer(){
  if(!isOwner)return;const q=document.getElementById("adminPlayerQuery").value.trim();if(!q){adminOutput("Enter a username or UID.");return;}
  try{const d=await apiRequest("/api/admin/player?q="+encodeURIComponent(q));if(d.matches){adminOutput("Several accounts matched. Copy one of these UIDs into the search box to inspect the exact account:\\n"+d.matches.map(p=>p.username+" — "+p.uid).join("\\n"));return;}window.adminSelectedUid=d.player.uid;document.getElementById("adminRatingValue").value=Math.round(d.player.ratings?.rapid?.rating||d.player.elo||1000);adminOutput(d);}catch(e){adminOutput(e.message);}
+}
+
+async function adminRenamePlayer(){
+ if(!isOwner||!window.adminSelectedUid){adminOutput("Inspect a player first.");return;}
+ const username=document.getElementById("adminNewUsername").value.trim();
+ if(username.length<3||username.length>24){adminOutput("Username must be 3–24 characters.");return;}
+ try{const d=await apiRequest("/api/admin/rename",{method:"POST",body:JSON.stringify({uid:window.adminSelectedUid,username})});adminOutput(d);await loadAdmin();}catch(e){adminOutput(e.message);}
+}
+async function adminResetRatings(){
+ if(!isOwner||!window.adminSelectedUid){adminOutput("Inspect a player first.");return;}
+ if(!confirm("Reset this player's Bullet, Blitz, and Rapid ratings to 1000?"))return;
+ try{const d=await apiRequest("/api/admin/reset-ratings",{method:"POST",body:JSON.stringify({uid:window.adminSelectedUid})});adminOutput(d);if(currentUser?.uid===window.adminSelectedUid)await loadProfile();}catch(e){adminOutput(e.message);}
 }
 async function adminSetRating(){
  if(!isOwner)return;const uid=window.adminSelectedUid;if(!uid){adminOutput("Inspect a player first.");return;}
