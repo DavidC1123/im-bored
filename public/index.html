@@ -579,13 +579,17 @@ footer {
   <div class="panel">
     <h2 id="profileName">Your profile</h2>
     <p id="profileEmail" class="muted">Sign in with Google to create your player profile.</p>
+    <h3>Online ratings</h3>
     <div class="settings-grid">
-      <div><p class="muted">Online ELO</p><h2 id="profileElo">—</h2></div>
+      <div><p class="muted">Bullet</p><h2 id="profileBulletElo">1000</h2><small class="muted" id="profileBulletRD">RD 350 · 0 games</small></div>
+      <div><p class="muted">Blitz</p><h2 id="profileBlitzElo">1000</h2><small class="muted" id="profileBlitzRD">RD 350 · 0 games</small></div>
+      <div><p class="muted">Rapid</p><h2 id="profileRapidElo">1000</h2><small class="muted" id="profileRapidRD">RD 350 · 0 games</small></div>
       <div><p class="muted">Bot ELO</p><h2 id="profileBotElo">1000</h2></div>
-      <div><p class="muted">Games played</p><h2 id="profileGames">0</h2></div>
+      <div><p class="muted">Total games</p><h2 id="profileGames">0</h2></div>
       <div><p class="muted">Wins</p><h2 id="profileWins">0</h2></div>
       <div><p class="muted">Losses / Draws</p><h2 id="profileRecord">0 / 0</h2></div>
     </div>
+    <p class="muted">Rating deviation (RD) measures how certain the system is about your rating. Lower RD means a more established rating.</p>
     <hr>
     <div class="field"><label>Display name</label><input id="displayNameInput" maxlength="24" placeholder="Your chess name"></div>
     <button class="primary full" onclick="saveDisplayName()">Save display name</button>
@@ -596,7 +600,10 @@ footer {
 
 <section id="leaderboard" class="hidden">
   <div class="welcome"><h1>Leaderboard</h1><p>Top rated Chess Arena players.</p></div>
-  <div class="panel"><div id="leaderboardContent" class="muted">Loading leaderboard...</div></div>
+  <div class="panel">
+    <div class="field"><label for="leaderboardPool">Rating category</label><select id="leaderboardPool" onchange="loadLeaderboard(this.value)"><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid" selected>Rapid</option></select></div>
+    <div id="leaderboardContent" class="muted">Loading leaderboard...</div>
+  </div>
 </section>
 
 <section id="admin" class="hidden">
@@ -1568,10 +1575,10 @@ function attachSocketListeners() {
   });
   socket.on("clockUpdate", data => { if (data.clocks) updateClocks(data.clocks); });
   socket.on("gameOver",data => {
-    document.getElementById("gameStatus").textContent = "Game over · " + data.result + (data.reason ? " · " + data.reason : "") + (data.whiteEloChange !== undefined ? " · ELO " + (data.whiteEloChange >= 0 ? "+" : "") + data.whiteEloChange + " / " + (data.blackEloChange >= 0 ? "+" : "") + data.blackEloChange : "");
+    document.getElementById("gameStatus").textContent = "Game over · " + data.result + (data.reason ? " · " + data.reason : "") + (data.whiteEloChange !== undefined ? " · " + (data.ratingPool || "Online") + " " + (data.whiteEloChange >= 0 ? "+" : "") + data.whiteEloChange + " / " + (data.blackEloChange >= 0 ? "+" : "") + data.blackEloChange : "");
     document.getElementById("gameResultTitle").textContent = data.reason || "Game over";
     document.getElementById("gameResultText").textContent = data.result === "white" ? "White wins." : data.result === "black" ? "Black wins." : "The game is a draw.";
-    document.getElementById("botRatingChange").textContent = "Online rating updates are shown in your profile.";
+    document.getElementById("botRatingChange").textContent = data.whiteEloChange !== undefined ? (data.ratingPool[0].toUpperCase() + data.ratingPool.slice(1) + " rating: " + data.whiteRating + " (" + (data.whiteEloChange >= 0 ? "+" : "") + data.whiteEloChange + ") White · " + data.blackRating + " (" + (data.blackEloChange >= 0 ? "+" : "") + data.blackEloChange + ") Black. Full ratings and RD are in your profile.") : "This game did not affect online ratings.";
     document.getElementById("gameResultModal").classList.remove("hidden");
     loadProfile(); loadLeaderboard();
   });
@@ -1657,7 +1664,12 @@ async function loadProfile() {
     const data = await apiRequest("/api/me"); currentPlayer = data.player; isOwner = data.isOwner;
     document.getElementById("profileName").textContent = currentPlayer.username;
     document.getElementById("profileEmail").textContent = currentUser.email || "Google account";
-    document.getElementById("profileElo").textContent = currentPlayer.elo;
+    const onlineRatings = currentPlayer.ratings || {};
+    ["bullet","blitz","rapid"].forEach(pool => {
+      const rating = onlineRatings[pool] || {rating: currentPlayer.elo || 1000, rd: 350, games: 0};
+      document.getElementById("profile" + pool[0].toUpperCase() + pool.slice(1) + "Elo").textContent = Math.round(rating.rating);
+      document.getElementById("profile" + pool[0].toUpperCase() + pool.slice(1) + "RD").textContent = "RD " + Math.round(rating.rd) + " · " + (rating.games || 0) + " games";
+    });
     document.getElementById("profileBotElo").textContent = currentPlayer.botElo ?? 1000;
     document.getElementById("profileGames").textContent = currentPlayer.games;
     document.getElementById("profileWins").textContent = currentPlayer.wins;
@@ -1671,12 +1683,12 @@ async function saveDisplayName() {
     document.getElementById("profileMessage").textContent = "Display name saved."; await loadProfile();
   } catch (e) { document.getElementById("profileMessage").textContent = e.message; }
 }
-async function loadLeaderboard() {
+async function loadLeaderboard(pool = document.getElementById("leaderboardPool")?.value || "rapid") {
   const el = document.getElementById("leaderboardContent"); el.textContent = "Loading leaderboard...";
   try {
-    const data = await fetch("/api/leaderboard").then(r => r.json());
-    if (!data.players?.length) { el.textContent = "No rated players yet. Play a Quick Match to get started!"; return; }
-    el.innerHTML = '<table class="data-table"><thead><tr><th>#</th><th>Player</th><th>ELO</th><th>W-L-D</th></tr></thead><tbody>' + data.players.map((p,i) => '<tr><td>'+(i+1)+'</td><td>'+escapeHtml(p.username)+'</td><td>'+p.elo+'</td><td>'+p.wins+'-'+p.losses+'-'+p.draws+'</td></tr>').join('') + '</tbody></table>';
+    const data = await fetch("/api/leaderboard?pool=" + encodeURIComponent(pool)).then(r => r.json());
+    if (!data.players?.length) { el.textContent = "No rated players in this category yet. Play a Quick Match to get started!"; return; }
+    el.innerHTML = '<table class="data-table"><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>W-L-D</th><th>Games</th></tr></thead><tbody>' + data.players.map((p,i) => '<tr><td>'+(i+1)+'</td><td>'+escapeHtml(p.username)+'</td><td>'+p.elo+'</td><td>'+(p.poolWins||0)+'-'+(p.poolLosses||0)+'-'+(p.poolDraws||0)+'</td><td>'+(p.poolGames||0)+'</td></tr>').join('') + '</tbody></table>';
   } catch { el.textContent = "Could not load leaderboard."; }
 }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
