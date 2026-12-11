@@ -42,7 +42,8 @@ async function requireAuth(req, res, next) {
   try {
     req.user = await verifyToken((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
     const snap = await db.collection('players').doc(req.user.uid).get();
-    if (snap.exists && snap.data().banned) return res.status(403).json({ error: 'This account is unavailable.' });\n    if (snap.exists && Number(snap.data().suspendedUntil||0) > Date.now()) return res.status(403).json({ error: 'This account is temporarily suspended until ' + new Date(snap.data().suspendedUntil).toISOString() + '.' });
+    if (snap.exists && snap.data().banned) return res.status(403).json({ error: 'This account is unavailable.' });
+    if (snap.exists && Number(snap.data().suspendedUntil||0) > Date.now()) return res.status(403).json({ error: 'This account is temporarily suspended until ' + new Date(snap.data().suspendedUntil).toISOString() + '.' });
     next();
   } catch (error) {
     res.status(401).json({ error: error.message || 'Sign in required.' });
@@ -130,7 +131,8 @@ async function ensurePlayer(decoded) {
     return profile;
   }
   const data = snap.data();
-  if (data.banned) throw new Error('This account is unavailable.');\n  if (Number(data.suspendedUntil||0) > Date.now()) throw new Error('This account is temporarily suspended.');
+  if (data.banned) throw new Error('This account is unavailable.');
+  if (Number(data.suspendedUntil||0) > Date.now()) throw new Error('This account is temporarily suspended.');
   return data;
 }
 app.get('/api/me', requireAuth, async (req, res) => {
@@ -337,7 +339,8 @@ app.post('/api/admin/moderate', requireAuth, requireOwner, async (req, res) => {
     action==='suspend' ? {suspendedUntil:now+duration} : {suspendedUntil:0};
   await ref.update(patch);
   await db.collection('moderationLogs').add({ adminUid: req.user.uid, targetUid: uid, action, details: String(req.body.details || '').slice(0, 300), createdAt: admin.firestore.FieldValue.serverTimestamp() });
-  if (action === 'ban' || action === 'suspend') for (const [id, socket] of io.sockets.sockets) if (socket.data.uid === uid) socket.disconnect(true);\n  if (action === 'mute' || action === 'unmute') for (const [id, socket] of io.sockets.sockets) if (socket.data.uid === uid) socket.data.chatMutedUntil = patch.chatMutedUntil;
+  if (action === 'ban' || action === 'suspend') for (const [id, socket] of io.sockets.sockets) if (socket.data.uid === uid) socket.disconnect(true);
+  if (action === 'mute' || action === 'unmute') for (const [id, socket] of io.sockets.sockets) if (socket.data.uid === uid) socket.data.chatMutedUntil = patch.chatMutedUntil;
   res.json({ ok: true });
 });
 app.post('/api/admin/reports/:id/resolve', requireAuth, requireOwner, async (req, res) => {
@@ -513,7 +516,8 @@ io.on('connection', socket => {
     const g=games.get(room);
     if(!g || g.finished) return;
     if(g.players.w.socketId!==socket.id && g.players.b.socketId!==socket.id) return;
-    if(Number(socket.data.chatMutedUntil||0)>Date.now()){socket.emit('chatNotice','Your chat is temporarily muted.');return;}\n    const message=String(text||'').replace(/[\\u0000-\\u001f\\u007f]/g,' ').trim().slice(0,240);
+    if(Number(socket.data.chatMutedUntil||0)>Date.now()){socket.emit('chatNotice','Your chat is temporarily muted.');return;}
+    const message=String(text||'').replace(/[\\u0000-\\u001f\\u007f]/g,' ').trim().slice(0,240);
     if(!message) return;
     const now=Date.now();
     if(now-(socket.data.lastChatAt||0)<800) { socket.emit('chatNotice','Please wait a moment before sending another message.'); return; }
