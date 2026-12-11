@@ -32,8 +32,7 @@ app.use(express.json({ limit: '30kb' }));
 app.use(express.static('public'));
 const games = new Map();
 const invitations = new Map();
-let waitingPlayer = null;
-let waitingTimeSeconds = 300;
+const waitingPlayers = new Map();
 
 async function verifyToken(token) {
   if (!token || typeof token !== 'string') throw new Error('Please sign in with Google first.');
@@ -433,13 +432,21 @@ io.on('connection', socket => {
   socket.emit('connected', { message: 'Connected to Chess Arena', username: socket.data.username });
   socket.on('quickMatch', ({timeSeconds} = {}) => {
     const chosenTime = [60,180,300,600,900,1800].includes(Number(timeSeconds)) ? Number(timeSeconds) : 300;
-    if (waitingPlayer === socket.id) return;
-    if (waitingPlayer && io.sockets.sockets.has(waitingPlayer)) {
-      const opponent = waitingPlayer; waitingPlayer = null;
-      startGame(opponent, socket.id, 'rated-' + socket.id, true, waitingTimeSeconds);
-    } else { waitingPlayer = socket.id; waitingTimeSeconds = chosenTime; socket.emit('searching'); }
+    if (waitingPlayers.get(chosenTime) === socket.id) return;
+    for (const [queuedTime, queuedSocket] of waitingPlayers) if (queuedSocket === socket.id) waitingPlayers.delete(queuedTime);
+    const opponent = waitingPlayers.get(chosenTime);
+    if (opponent && io.sockets.sockets.has(opponent)) {
+      waitingPlayers.delete(chosenTime);
+      startGame(opponent, socket.id, 'rated-' + socket.id, true, chosenTime);
+    } else {
+      if (opponent) waitingPlayers.delete(chosenTime);
+      waitingPlayers.set(chosenTime, socket.id);
+      socket.emit('searching');
+    }
   });
-  socket.on('cancelMatch', () => { if (waitingPlayer === socket.id) waitingPlayer = null; });
+  socket.on('cancelMatch', () => {
+    for (const [queuedTime, queuedSocket] of waitingPlayers) if (queuedSocket === socket.id) waitingPlayers.delete(queuedTime);
+  });
   socket.on('createPrivate', () => {
     const code = Math.random().toString(36).slice(2, 8).toUpperCase();
     invitations.set(code, socket.id); socket.emit('privateCreated', { code });
@@ -482,7 +489,7 @@ io.on('connection', socket => {
     io.to(room).emit('clockUpdate',{clocks:{w:g.clocks.w/1000,b:g.clocks.b/1000}});
   });
   socket.on('disconnect', () => {
-    if (waitingPlayer === socket.id) waitingPlayer = null;
+    for (const [queuedTime, queuedSocket] of waitingPlayers) if (queuedSocket === socket.id) waitingPlayers.delete(queuedTime);
     for (const [code, host] of invitations) if (host === socket.id) invitations.delete(code);
     for (const [room, g] of games) if (g.players.w.socketId === socket.id || g.players.b.socketId === socket.id) socket.to(room).emit('opponentDisconnected');
   });
