@@ -606,9 +606,9 @@ footer {
     <p id="profileEmail" class="muted">Sign in with Google to create your player profile.</p>
     <h3>Online ratings</h3>
     <div class="settings-grid">
-      <div><p class="muted">Bullet</p><h2 id="profileBulletElo">1000</h2><small class="muted" id="profileBulletRD">RD 350 · 0 games</small></div>
-      <div><p class="muted">Blitz</p><h2 id="profileBlitzElo">1000</h2><small class="muted" id="profileBlitzRD">RD 350 · 0 games</small></div>
-      <div><p class="muted">Rapid</p><h2 id="profileRapidElo">1000</h2><small class="muted" id="profileRapidRD">RD 350 · 0 games</small></div>
+      <div><p class="muted">Bullet</p><h2 id="profileBulletElo">400</h2><small class="muted" id="profileBulletRD">RD 350 · 0 games</small></div>
+      <div><p class="muted">Blitz</p><h2 id="profileBlitzElo">400</h2><small class="muted" id="profileBlitzRD">RD 350 · 0 games</small></div>
+      <div><p class="muted">Rapid</p><h2 id="profileRapidElo">400</h2><small class="muted" id="profileRapidRD">RD 350 · 0 games</small></div>
       <div><p class="muted">Bot ELO</p><h2 id="profileBotElo">1000</h2></div>
       <div><p class="muted">Total games</p><h2 id="profileGames">0</h2></div>
       <div><p class="muted">Wins</p><h2 id="profileWins">0</h2></div>
@@ -834,7 +834,7 @@ footer {
       <option value="expert" data-elo="1800">Expert · 1800</option>
       <option value="custom">Custom ELO</option>
     </select>
-    <div id="customBotWrap" class="field hidden"><label for="customBotElo">Custom bot ELO (100–3000)</label><input id="customBotElo" type="number" min="100" max="3000" step="50" value="1200" oninput="syncCustomBot()"></div>
+    <div id="customBotWrap" class="field hidden"><label for="customBotElo">Custom bot ELO (100–3000)</label><input id="customBotElo" type="number" min="100" max="3000" step="50" value="400" oninput="syncCustomBot()"></div>
     <button class="primary full" onclick="startBot()">Play a Bot</button>
     <button class="secondary full" onclick="showPage('online')">Find Players</button>
   </div>
@@ -876,7 +876,7 @@ footer {
     <input id="adminRatingValue" type="number" min="100" max="3000" value="1200" placeholder="New rating">
   </div>
   <button class="secondary full" onclick="adminSetRating()">Set Player Rating</button>\n  <div class="admin-grid"><input id="adminNewUsername" maxlength="24" placeholder="New username"><button class="secondary" onclick="adminRenamePlayer()">Change Username</button></div>
-  <button class="secondary full" onclick="adminResetRatings()">Reset All Ratings to 1000</button>
+  <button class="secondary full" onclick="adminResetRatings()">Reset All Online Ratings to 400</button>
   <div id="adminCheatResult" class="admin-result" aria-live="polite"></div>
 </div>
 <button id="adminCheatLauncher" class="hidden" onclick="toggleAdminCheat()">🛠 Admin Cheats</button>
@@ -1730,9 +1730,9 @@ async function loadProfile() {
     document.getElementById("profileEmail").textContent = currentUser.email || "Google account";
     const onlineRatings = currentPlayer.ratings || {};
     ["bullet","blitz","rapid"].forEach(pool => {
-      const rating = onlineRatings[pool] || {rating: currentPlayer.elo || 1000, rd: 350, games: 0};
+      const rating = onlineRatings[pool] || {rating: currentPlayer.elo || 400, rd: 350, games: 0};
       document.getElementById("profile" + pool[0].toUpperCase() + pool.slice(1) + "Elo").textContent = Math.round(rating.rating);
-      document.getElementById("profile" + pool[0].toUpperCase() + pool.slice(1) + "RD").textContent = "RD " + Math.round(rating.rd) + " · " + (rating.games || 0) + " games";
+      document.getElementById("profile" + pool[0].toUpperCase() + pool.slice(1) + "RD").textContent = (rating.games || 0) < 10 ? "Provisional · " + (rating.games || 0) + "/10 games" : "RD " + Math.round(rating.rd) + " · " + (rating.games || 0) + " games";
     });
     document.getElementById("profileBotElo").textContent = currentPlayer.botElo ?? 1000;
     document.getElementById("profileGames").textContent = currentPlayer.games;
@@ -1832,7 +1832,7 @@ function adminRemovePiece(){
 }
 async function adminInspectPlayer(){
  if(!isOwner)return;const q=document.getElementById("adminPlayerQuery").value.trim();if(!q){adminOutput("Enter a username or UID.");return;}
- try{const d=await apiRequest("/api/admin/player?q="+encodeURIComponent(q));if(d.matches){adminOutput("Several accounts matched. Copy one of these UIDs into the search box to inspect the exact account:\\n"+d.matches.map(p=>p.username+" — "+p.uid).join("\\n"));return;}window.adminSelectedUid=d.player.uid;document.getElementById("adminRatingValue").value=Math.round(d.player.ratings?.rapid?.rating||d.player.elo||1000);adminOutput(d);}catch(e){adminOutput(e.message);}
+ try{const d=await apiRequest("/api/admin/player?q="+encodeURIComponent(q));if(d.matches){adminOutput("Several accounts matched. Copy one of these UIDs into the search box to inspect the exact account:\\n"+d.matches.map(p=>p.username+" — "+p.uid).join("\\n"));return;}window.adminSelectedUid=d.player.uid;document.getElementById("adminRatingValue").value=Math.round(d.player.ratings?.rapid?.rating||d.player.elo||400);adminOutput(d);}catch(e){adminOutput(e.message);}
 }
 
 async function adminRenamePlayer(){
@@ -1843,7 +1843,7 @@ async function adminRenamePlayer(){
 }
 async function adminResetRatings(){
  if(!isOwner||!window.adminSelectedUid){adminOutput("Inspect a player first.");return;}
- if(!confirm("Reset this player's Bullet, Blitz, and Rapid ratings to 1000?"))return;
+ if(!confirm("Reset this player's Bullet, Blitz, and Rapid ratings to 400?"))return;
  try{const d=await apiRequest("/api/admin/reset-ratings",{method:"POST",body:JSON.stringify({uid:window.adminSelectedUid})});adminOutput(d);if(currentUser?.uid===window.adminSelectedUid)await loadProfile();}catch(e){adminOutput(e.message);}
 }
 async function adminSetRating(){
